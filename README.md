@@ -28,6 +28,7 @@ Gradle picks Metal on macOS and OpenCL elsewhere. `-Pgpu=cuda`, `opencl` or `met
 ./gradlew :core:benchmark
 ./gradlew :core:movingTargets
 ./gradlew :mod:runDemo -Pmodel=/path/to/model.gguf   # plays the storm scene in the game and logs frame times
+./gradlew :mod:runDemo -Pscene=film -Pmodel=/path/to/model.gguf   # films the storm scene to mod/build/demo/film; needs ffmpeg
 ./gradlew :mod:runDemo -Pscene=crowd-load             # sends up to 6,000 mobs across a 1024×1024 map
 ./gradlew :dialogue:tryDialogue -Pmodel=/path/to/model.gguf
 ```

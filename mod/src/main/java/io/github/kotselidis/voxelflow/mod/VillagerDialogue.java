@@ -97,7 +97,7 @@ public final class VillagerDialogue {
         if (reply == null) {
             return null;
         }
-        villager.getLookControl().setLookAt(speaker);
+        VoxelFlowMod.errands().listen(villager, speaker);
         VoxelFlowMod.bubbles().think(villager);
         reply.whenComplete((text, error) -> {
             if (error != null) {

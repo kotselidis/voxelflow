@@ -34,6 +34,8 @@ loom {
             name 'Demo'
             source sourceSets.gametest
             vmArg "-Dvoxelflow.scene=${project.findProperty('scene') ?: 'storm'}"
+            // Twice as many pixels in each direction on a high-density display.
+            if (project.findProperty('scene') == 'film') programArgs '--width', '960', '--height', '540'
             runDir 'build/demo'
         }
     }

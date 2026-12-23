@@ -8,6 +8,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -26,11 +29,12 @@ final class Errands {
     private static final String[] RUNNING = {"Run!", "Get inside!", "Hurry, everyone!", "Bolt the doors!", "Oh no, oh no..."};
     private static final String[] LOST = {"Where do I go?", "I have no home!"};
     private static final int REPATH_TICKS = 10;
+    private static final int LISTEN_TICKS = 20 * 6;
     private static final int STAY_TICKS = 20 * 30;
     private static final int HIDE_TICKS = 20 * 60;
     private static final int WALK_TICKS = 20 * 90;
 
-    /** Follows {@code leader} if set, else walks to within {@code near} blocks of {@code place} if set, else stays put.
+    /** Follows {@code leader} if set, or just faces it when {@code speed} is 0, else walks to within {@code near} blocks of {@code place} if set, else stays put.
      * With {@code hide}, it then stays there until the time is up and any thunderstorm is over. */
     private record Errand(LivingEntity leader, BlockPos place, int near, double speed, int until, boolean hide) {
     }
@@ -46,6 +50,13 @@ final class Errands {
     Errands(CrowdManager crowds, SpeechBubbles bubbles) {
         this.crowds = crowds;
         this.bubbles = bubbles;
+    }
+
+    /** Makes a villager with nothing better to do stand still and face whoever is talking to it. */
+    void listen(Villager villager, LivingEntity speaker) {
+        if (!errands.containsKey(villager) && !crowds.isWalking(villager)) {
+            errands.put(villager, new Errand(speaker, null, 0, 0, villager.tickCount + LISTEN_TICKS, false));
+        }
     }
 
     Outcome perform(Action action, Villager villager, LivingEntity speaker) {
@@ -78,6 +89,7 @@ final class Errands {
                     "There's no room for them here.");
         }
         crowd.setOpen(true);
+        crowd.onArrival(mob -> errands.put((Villager) mob, new Errand(null, null, 0, 0, mob.tickCount + STAY_TICKS, false)));
         BlockPos meeting = speaker.blockPosition();
         spread(villager, v -> {
             cancel(v);
@@ -160,6 +172,11 @@ final class Errands {
                     || distance > LOSE_SIGHT * LOSE_SIGHT) {
                 return false;
             }
+            if (errand.speed == 0) {
+                villager.getNavigation().stop();
+                villager.getLookControl().setLookAt(leader);
+                return true;
+            }
             if (distance < 9) {
                 villager.getNavigation().stop();
             } else if (villager.tickCount % REPATH_TICKS == 0) {
@@ -190,9 +207,19 @@ final class Errands {
         if (home == null) {
             return false;
         }
-        start(villager, new Errand(null, home, 2, hide ? RUN : WALK,
+        start(villager, new Errand(null, bedside(villager.level(), home), 2, hide ? RUN : WALK,
                 villager.tickCount + (hide ? HIDE_TICKS : WALK_TICKS), hide));
         return true;
+    }
+
+    /** The free block at the foot of a bed. The bed itself can be closer to the outside of the wall behind it. */
+    private static BlockPos bedside(Level level, BlockPos bed) {
+        BlockState state = level.getBlockState(bed);
+        if (!state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+            return bed;
+        }
+        BlockPos side = bed.relative(state.getValue(BlockStateProperties.HORIZONTAL_FACING).getOpposite(), 2);
+        return level.getBlockState(side).getCollisionShape(level, side).isEmpty() ? side : bed;
     }
 
     private static BlockPos home(Villager villager) {

@@ -6,7 +6,8 @@
   "environment": "*",
   "entrypoints": {
     "fabric-gametest": ["io.github.kotselidis.voxelflow.mod.test.VoxelFlowGameTests"],
-    "client": ["io.github.kotselidis.voxelflow.mod.test.DemoRun", "io.github.kotselidis.voxelflow.mod.test.CrowdLoadRun"]
+    "client": ["io.github.kotselidis.voxelflow.mod.test.DemoRun", "io.github.kotselidis.voxelflow.mod.test.CrowdLoadRun", "io.github.kotselidis.voxelflow.mod.test.FilmRun"]
   },
+  "mixins": ["voxelflow-gametest.mixins.json"],
   "depends": { "voxelflow": "*" }
 }

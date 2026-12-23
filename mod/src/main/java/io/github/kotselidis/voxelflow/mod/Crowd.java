@@ -9,11 +9,11 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** Mobs walking to a shared destination. All methods run on the server thread. */
@@ -23,7 +23,20 @@ public final class Crowd {
     /** Mobs closer than this push each other apart. */
     private static final double PERSONAL_SPACE = 1.1;
     private static final double PUSH = 1.4;
+    /** A mob that others keep from its place stops looking for it after this long. */
+    private static final int SETTLE_TICKS = 60;
     private static final int REFRESH_TICKS = 60;
+
+    /** Where a mob comes to rest, so that a crowd fills its space instead of piling up at the edge. */
+    private static final class Place {
+        /** 0 is right at the goal, 1 the edge of the crowd. */
+        private final double share;
+        private int ticksInside;
+
+        Place(double share) {
+            this.share = share;
+        }
+    }
 
     /** A solved field with the terrain it belongs to. */
     record Map2D(Terrain terrain, FlowField field) {
@@ -34,7 +47,8 @@ public final class Crowd {
     private final int originZ;
     private final Supplier<CompletableFuture<Map2D>> solver;
     private final boolean refreshing;
-    private final Set<Mob> mobs = new LinkedHashSet<>();
+    private final Map<Mob, Place> mobs = new LinkedHashMap<>();
+    private Consumer<Mob> onArrival = mob -> { };
 
     private CompletableFuture<Map2D> pending;
     private Map2D map;
@@ -62,9 +76,15 @@ public final class Crowd {
     }
 
     void add(Mob mob) {
-        if (mobs.add(mob)) {
+        // The square root spreads places evenly over a disc.
+        if (mobs.putIfAbsent(mob, new Place(Math.sqrt(mob.getRandom().nextDouble()))) == null) {
             joined++;
         }
+    }
+
+    /** Called for each mob that reaches its place; it has already left the crowd by the end of the tick. */
+    void onArrival(Consumer<Mob> action) {
+        onArrival = action;
     }
 
     /** An open crowd waits for more mobs even when it is empty. */
@@ -73,7 +93,7 @@ public final class Crowd {
     }
 
     boolean contains(Mob mob) {
-        return mobs.contains(mob);
+        return mobs.containsKey(mob);
     }
 
     void release(Mob mob) {
@@ -102,18 +122,26 @@ public final class Crowd {
         }
         Map<Long, List<Mob>> neighbours = byColumn();
         // A bigger crowd needs a bigger space to stand in.
-        int arrived = (int) (10 * (1.5 + 0.7 * Math.sqrt(joined)));
-        mobs.removeIf(mob -> !steer(mob, neighbours, arrived));
+        double radius = 0.9 * Math.sqrt(joined);
+        mobs.entrySet().removeIf(e -> !steer(e.getKey(), e.getValue(), neighbours, radius));
         return open || !mobs.isEmpty();
     }
 
-    private boolean steer(Mob mob, Map<Long, List<Mob>> neighbours, int arrived) {
+    private boolean steer(Mob mob, Place place, Map<Long, List<Mob>> neighbours, double radius) {
         int x = mob.getBlockX() - originX;
         int z = mob.getBlockZ() - originZ;
         FlowField field = map.field;
         if (mob.isRemoved() || !mob.isAlive() || mob.level() != level
                 || x < 0 || z < 0 || x >= field.width() || z >= field.depth()
-                || !field.isReachable(x, z) || field.distanceAt(x, z) <= arrived) {
+                || !field.isReachable(x, z)) {
+            return false;
+        }
+        double blocks = field.distanceAt(x, z) / 10.0 - 1;
+        if (blocks <= radius) {
+            place.ticksInside++;
+        }
+        if (blocks <= radius * place.share || place.ticksInside > SETTLE_TICKS) {
+            onArrival.accept(mob);
             return false;
         }
         int stepX = x + field.stepX(x, z);
@@ -179,7 +207,7 @@ public final class Crowd {
 
     private Map<Long, List<Mob>> byColumn() {
         Map<Long, List<Mob>> columns = new HashMap<>();
-        for (Mob mob : mobs) {
+        for (Mob mob : mobs.keySet()) {
             columns.computeIfAbsent(column(mob.getBlockX(), mob.getBlockZ()), k -> new ArrayList<>(2)).add(mob);
         }
         return columns;
