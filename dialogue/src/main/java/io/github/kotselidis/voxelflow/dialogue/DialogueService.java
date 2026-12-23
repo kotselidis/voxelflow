@@ -12,6 +12,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -60,28 +61,40 @@ public final class DialogueService implements AutoCloseable {
      *
      * @param surroundings what the villager can notice, as a sentence
      * @param act carries out the action; called on the dialogue thread
+     * @param progress receives the reply so far, again and again, while it is being written; called on
+     *                 the dialogue thread
      * @return the reply, or null when the villager or the queue is busy
      */
     public CompletableFuture<String> ask(UUID villager, Persona persona, String surroundings, String message,
-                                         Function<Action, CompletableFuture<Outcome>> act) {
+                                         Function<Action, CompletableFuture<Outcome>> act,
+                                         Consumer<String> progress) {
         if (closed || busy.size() >= MAX_WAITING || !busy.add(villager)) {
             return null;
         }
         String said = clean(message, MAX_MESSAGE);
         return model.thenApplyAsync(m -> m.decide(said), executor)
                 .thenCompose(act)
-                .thenApplyAsync(outcome -> reply(villager, persona, surroundings, said, outcome), executor)
+                .thenApplyAsync(outcome -> reply(villager, persona, surroundings, said, outcome, progress),
+                        executor)
                 .whenComplete((reply, error) -> busy.remove(villager));
     }
 
-    private String reply(UUID villager, Persona persona, String surroundings, String said, Outcome outcome) {
+    private String reply(UUID villager, Persona persona, String surroundings, String said, Outcome outcome,
+                         Consumer<String> progress) {
         String line = "(" + surroundings + ") The traveller says: \"" + said + "\"";
         if (!outcome.situation().isEmpty()) {
             line += "\n(" + outcome.situation() + " Say so in your own words.)";
         }
         List<String> turns = new ArrayList<>(memories.getOrDefault(villager, List.of()));
         turns.add(line);
-        String reply = withoutName(cleanReply(model.join().reply(persona.instructions(), turns)), persona.name());
+        StringBuilder written = new StringBuilder();
+        String full = model.join().reply(persona.instructions(), turns, piece -> {
+            String soFar = withoutName(cleanUnfinished(written.append(piece).toString()), persona.name());
+            if (!soFar.isEmpty()) {
+                progress.accept(soFar);
+            }
+        });
+        String reply = withoutName(cleanReply(full), persona.name());
         if (reply.isEmpty()) {
             reply = outcome.line();
         }
@@ -102,6 +115,13 @@ public final class DialogueService implements AutoCloseable {
         String s = clean(text, MAX_REPLY);
         int end = Math.max(s.lastIndexOf('.'), Math.max(s.lastIndexOf('!'), s.lastIndexOf('?')));
         return end > 0 ? s.substring(0, end + 1) : s;
+    }
+
+    /** Leaves out a stage direction that has only just begun. */
+    static String cleanUnfinished(String text) {
+        String s = clean(text, MAX_REPLY);
+        int star = s.indexOf('*');
+        return star < 0 ? s : s.substring(0, star).strip();
     }
 
     /** One plain line without formatting codes, stage directions or reasoning. */

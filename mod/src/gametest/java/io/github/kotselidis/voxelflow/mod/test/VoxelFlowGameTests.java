@@ -15,6 +15,7 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -51,6 +52,59 @@ public class VoxelFlowGameTests {
                 helper.assertTrue(v.distanceToSqr(goal.getX() + 0.5, goal.getY(), goal.getZ() + 0.5) < 9, "villager has not arrived");
             }
         });
+    }
+
+    @GameTest(skyAccess = true, maxTicks = 800)
+    public void aCrowdNoticesANewWall(GameTestHelper helper) {
+        floor(helper);
+        Villager villager = helper.spawn(EntityTypes.VILLAGER, 1, 1, 1);
+        BlockPos goal = helper.absolutePos(new BlockPos(6, 1, 1));
+        // Closed off entirely, so the villager can only arrive once the gap opens.
+        for (int z = -1; z < 9; z++) {
+            for (int y = 1; y < 4; y++) {
+                helper.setBlock(4, y, z, Blocks.STONE);
+            }
+        }
+        for (int x = 0; x < 8; x++) {
+            helper.setBlock(x, 0, 8, Blocks.STONE);
+        }
+        helper.setBlock(4, 1, 6, Blocks.AIR);
+        helper.setBlock(4, 2, 6, Blocks.AIR);
+        helper.setBlock(4, 3, 6, Blocks.AIR);
+        Crowd crowd = VoxelFlowMod.crowds().gather(helper.getLevel(), goal, 64, List.of(villager));
+        helper.assertTrue(crowd != null, "goal should be walkable");
+        helper.runAfterDelay(10, () -> {
+            for (int y = 1; y < 4; y++) {
+                helper.setBlock(4, y, 6, Blocks.STONE);
+                helper.setBlock(4, y, 3, Blocks.AIR);
+            }
+        });
+        helper.succeedWhen(() -> helper.assertTrue(
+                villager.distanceToSqr(goal.getX() + 0.5, goal.getY(), goal.getZ() + 0.5) < 9, "villager has not arrived"));
+    }
+
+    @GameTest(maxTicks = 3000)
+    public void aReplyAppearsAboveTheVillagerAndGoesAway(GameTestHelper helper) {
+        floor(helper);
+        Villager villager = helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 2, 1, 2);
+        Villager speaker = helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 4, 1, 2);
+        CompletableFuture<String> reply = new VillagerDialogue(helper.getLevel().getServer(),
+                () -> (instructions, turns) -> "Good day!").talk(speaker, villager, "Hello");
+        helper.assertTrue(bubble(villager).equals("..."), "should be thinking");
+        AtomicInteger seen = new AtomicInteger();
+        helper.succeedWhen(() -> {
+            pause();
+            if (reply.isDone() && bubble(villager).equals("Good day!")) {
+                seen.set(1);
+            }
+            helper.assertTrue(seen.get() == 1 && bubble(villager).isEmpty(), "bubble should show the reply, then go");
+        });
+    }
+
+    private static String bubble(Villager villager) {
+        return villager.getPassengers().stream()
+                .filter(Display.TextDisplay.class::isInstance)
+                .map(e -> ((Display.TextDisplay) e).getText().getString()).findFirst().orElse("");
     }
 
     @GameTest(maxTicks = 2000)

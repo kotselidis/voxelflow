@@ -16,6 +16,9 @@ import java.util.concurrent.Executors;
 
 /** Scans on the server thread, solves on its own thread, steers on the server thread. */
 public final class CrowdManager {
+    /** Reading a larger map again and again would take too much of each tick. */
+    private static final int REFRESH_LIMIT = 256;
+
     private final List<Crowd> crowds = new ArrayList<>();
     private final ExecutorService executor = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().name("voxelflow-solver").daemon().factory());
@@ -28,6 +31,18 @@ public final class CrowdManager {
     public Crowd gather(ServerLevel level, BlockPos goal, int size, List<? extends Mob> mobs) {
         int originX = (goal.getX() - size / 2) & ~15;
         int originZ = (goal.getZ() - size / 2) & ~15;
+        CompletableFuture<Crowd.Map2D> first = plan(level, goal, originX, originZ, size);
+        if (first == null) {
+            return null;
+        }
+        mobs.forEach(this::release);
+        Crowd crowd = new Crowd(level, originX, originZ, mobs, size <= REFRESH_LIMIT, first,
+                () -> plan(level, goal, originX, originZ, size));
+        crowds.add(crowd);
+        return crowd;
+    }
+
+    private CompletableFuture<Crowd.Map2D> plan(ServerLevel level, BlockPos goal, int originX, int originZ, int size) {
         Terrain terrain = SurfaceScanner.scan(level, originX, originZ, size);
         int gx = goal.getX() - originX;
         int gz = goal.getZ() - originZ;
@@ -35,11 +50,7 @@ public final class CrowdManager {
             return null;
         }
         terrain.addGoal(gx, gz);
-        mobs.forEach(this::release);
-        Crowd crowd = new Crowd(level, originX, originZ, mobs,
-                CompletableFuture.supplyAsync(() -> solve(terrain), executor));
-        crowds.add(crowd);
-        return crowd;
+        return CompletableFuture.supplyAsync(() -> new Crowd.Map2D(terrain, solve(terrain)), executor);
     }
 
     boolean isWalking(Mob mob) {
@@ -72,7 +83,7 @@ public final class CrowdManager {
         }
         long start = System.nanoTime();
         FlowField field = solver.solve(terrain);
-        VoxelFlowMod.LOGGER.info("Solved {}x{} with {} in {} ms", terrain.width(), terrain.depth(),
+        VoxelFlowMod.LOGGER.debug("Solved {}x{} with {} in {} ms", terrain.width(), terrain.depth(),
                 solver.getClass().getSimpleName(), (System.nanoTime() - start) / 1_000_000);
         return field;
     }

@@ -29,6 +29,13 @@ loom {
             if (project.hasProperty('tests')) vmArg "-Dfabric-api.gametest.filter=${project.property('tests')}"
             runDir 'build/gametest'
         }
+        demo {
+            client()
+            name 'Demo'
+            source sourceSets.gametest
+            vmArg '-Dvoxelflow.demo=true'
+            runDir 'build/demo'
+        }
     }
 }
 

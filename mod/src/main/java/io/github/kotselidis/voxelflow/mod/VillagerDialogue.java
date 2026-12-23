@@ -92,18 +92,22 @@ public final class VillagerDialogue {
         Persona persona = Persona.of(villager.getUUID(), trade(villager));
         CompletableFuture<String> reply = service.ask(villager.getUUID(), persona, surroundings(villager), message,
                 action -> CompletableFuture.supplyAsync(
-                        () -> VoxelFlowMod.errands().perform(action, villager, speaker), server::execute));
+                        () -> VoxelFlowMod.errands().perform(action, villager, speaker), server::execute),
+                soFar -> server.execute(() -> VoxelFlowMod.bubbles().write(villager, soFar)));
         if (reply == null) {
             return null;
         }
         villager.getLookControl().setLookAt(speaker);
+        VoxelFlowMod.bubbles().think(villager);
         reply.whenComplete((text, error) -> {
             if (error != null) {
                 VoxelFlowMod.LOGGER.error("No reply from {}", persona.name(), error);
+                server.execute(() -> VoxelFlowMod.bubbles().hide(villager));
             }
         });
         return reply.thenApplyAsync(text -> {
             if (villager.isAlive() && !villager.isRemoved()) {
+                VoxelFlowMod.bubbles().say(villager, text);
                 say(villager, "<" + persona.name() + "> " + text);
             }
             return text;

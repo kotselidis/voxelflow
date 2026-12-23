@@ -2,9 +2,9 @@
 
 Crowds and conversation for voxel worlds, in Java, running on the GPU through [TornadoVM](https://github.com/beehive-lab/TornadoVM).
 
-**Crowds.** One flow field gives every walkable column its best next step towards the nearest goal, so any number of mobs can share it.
+**Crowds.** One flow field gives every walkable column its best next step towards the nearest goal, so any number of mobs can share it. They keep their distance from each other and find a new way when blocks change.
 
-**Conversation.** Villagers answer in character using a language model on your own machine, through [jitllm](https://github.com/beehive-lab/jitllm). Nothing is sent to a server, and the game never waits for a reply. Ask one to follow you, wait, go home, call the village or raise the alarm, and it does.
+**Conversation.** Villagers answer in character using a language model on your own machine, through [jitllm](https://github.com/beehive-lab/jitllm). Nothing is sent to a server, and the game never waits for a reply. Ask one to follow you, wait, go home, call the village or raise the alarm, and it does. Calls and alarms spread by word of mouth from villager to villager.
 
 - `core`: the flow-field solvers. No Minecraft dependency.
 - `dialogue`: villager personas, memory and the language model. No Minecraft dependency.
@@ -26,6 +26,7 @@ Gradle picks Metal on macOS and OpenCL elsewhere. `-Pgpu=cuda`, `opencl` or `met
 ./gradlew build
 ./gradlew :mod:runGametest
 ./gradlew :core:benchmark
+./gradlew :mod:runDemo -Pmodel=/path/to/model.gguf   # plays the storm scene in the game and logs frame times
 ./gradlew :dialogue:tryDialogue -Pmodel=/path/to/model.gguf
 ```
 
@@ -33,7 +34,7 @@ Gradle picks Metal on macOS and OpenCL elsewhere. `-Pgpu=cuda`, `opencl` or `met
 
 `./gradlew :mod:runClient -Pmodel=/path/to/model.gguf` starts a development client.
 
-- `/talk <message>` speaks to the nearest villager within 6 blocks; everyone within 16 blocks hears the answer
+- `/talk <message>` speaks to the nearest villager within 6 blocks; the answer appears above its head as it is written, and in chat for everyone within 16 blocks
 
 Say it in your own words. Villagers understand these requests:
 
@@ -43,12 +44,16 @@ Say it in your own words. Villagers understand these requests:
 | Wait | "Stay here" | It stands still for 30 seconds |
 | Go home | "Go back to your house" | It walks to its bed, if it has one |
 | Call the village | "Everyone, come here!" | Villagers within 64 blocks walk to you |
-| Raise the alarm | "Zombies! Everyone inside!" | Villagers within 64 blocks run to their beds |
+| Raise the alarm | "Zombies! Everyone inside!" | Villagers within 64 blocks run to their beds and stay there for a minute, or until a thunderstorm ends |
 
 With operator permissions:
 
 - `/voxelflow gather [chunks]` calls the villagers in a square of that many chunks (default 16, maximum 64) to where you stand
 - `/voxelflow stop` lets them go
+- `/voxelflow demo` builds a village with 50 villagers around you, on flat, empty ground such as a superflat world
+- `/voxelflow demo storm` starts a thunderstorm
+
+For a quick show, build the village, start the storm and tell someone: `/talk A storm is coming! Everyone, get inside!`
 
 The GPU is used for maps of 512×512 blocks (32 chunks) and larger.
 
@@ -80,10 +85,20 @@ Requests understood correctly, on 60 phrases that were not used while writing th
 
 With Granite, deciding and answering together took about 0.8 to 1.1 seconds on the same machine, outside the game. Measure another model with `./gradlew :dialogue:evaluateActions -Pmodel=/path/to/model.gguf`.
 
+The storm scene with 50 villagers and Granite 4.0 1B on the same machine, in a small window. Every part ran at 120 frames per second, which appears to be the display's limit.
+
+| Scene | Frame time, median | 99th percentile | Server tick, 99th percentile |
+|---|---|---|---|
+| Nobody talking | 8.2 ms | 9.7 ms | 5.5 ms |
+| A villager talking | 8.2 ms | 10.1 ms | 5.9 ms |
+| Everyone walking to the square | 8.1 ms | 9.9 ms | 5.0 ms |
+| Everyone running home in the storm | 8.2 ms | 9.9 ms | 4.0 ms |
+
 ## Limitations
 
 - Only the open-air surface is mapped. Interiors, caves and water are not.
-- The map is read once per command, so later block changes are not seen.
+- Block changes are noticed within a few seconds, on maps up to 256×256 blocks (16 chunks). Larger maps are read once per command.
+- Only the villager you speak to uses the language model. The others react with stock lines.
 - Unloaded chunks count as blocked.
 - Villagers answer one at a time, and forget conversations when the server stops.
 - Small models make things up, and may forget or contradict what was said.

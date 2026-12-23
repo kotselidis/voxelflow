@@ -29,12 +29,17 @@ public final class VoxelFlowMod implements ModInitializer {
     private static final int DEFAULT_CHUNKS = 16;
 
     private static CrowdManager crowds;
+    private static SpeechBubbles bubbles;
     private static Errands errands;
     private static VillagerDialogue dialogue;
 
     /** The running server's crowds. */
     public static CrowdManager crowds() {
         return crowds;
+    }
+
+    static SpeechBubbles bubbles() {
+        return bubbles;
     }
 
     static Errands errands() {
@@ -51,11 +56,13 @@ public final class VoxelFlowMod implements ModInitializer {
         LOGGER.info("GPU flow fields {}", GpuRuntime.isAvailable() ? "available" : "unavailable, using the CPU");
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             crowds = new CrowdManager();
-            errands = new Errands(crowds);
+            bubbles = new SpeechBubbles();
+            errands = new Errands(crowds, bubbles);
             dialogue = VillagerDialogue.start(server);
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             crowds.close();
+            bubbles.close();
             if (dialogue != null) {
                 dialogue.close();
             }
@@ -63,6 +70,7 @@ public final class VoxelFlowMod implements ModInitializer {
         ServerTickEvents.END_LEVEL_TICK.register(level -> {
             crowds.tick(level);
             errands.tick(level);
+            bubbles.tick(level);
         });
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> {
             dispatcher.register(Commands.literal("talk")
@@ -75,6 +83,8 @@ public final class VoxelFlowMod implements ModInitializer {
                                 .then(Commands.argument("chunks", IntegerArgument.integer(1, 64))
                                         .executes(c -> gather(c.getSource(),
                                                 IntegerArgument.getInteger(c, "chunks")))))
+                        .then(Commands.literal("demo").executes(c -> demo(c.getSource()))
+                                .then(Commands.literal("storm").executes(c -> storm(c.getSource()))))
                         .then(Commands.literal("stop").executes(c -> stop(c.getSource()))));
         });
     }
@@ -120,6 +130,24 @@ public final class VoxelFlowMod implements ModInitializer {
             return 0;
         }
         VillagerDialogue.say(player, "<" + player.getPlainTextName() + "> " + message);
+        return 1;
+    }
+
+    private static int demo(CommandSourceStack source) {
+        BlockPos centre = BlockPos.containing(source.getPosition());
+        if (!DemoVillage.build(source.getLevel(), centre)) {
+            source.sendFailure(Component.literal("Needs " + DemoVillage.WIDTH + " by " + DemoVillage.DEPTH
+                    + " blocks of loaded, flat, empty ground, such as a superflat world"));
+            return 0;
+        }
+        source.getServer().setWeatherParameters(20 * 600, 0, false, false);
+        source.sendSuccess(() -> Component.literal("The village is ready"), true);
+        return 1;
+    }
+
+    private static int storm(CommandSourceStack source) {
+        source.getServer().setWeatherParameters(0, 20 * 300, true, true);
+        source.sendSuccess(() -> Component.literal("A storm is coming"), true);
         return 1;
     }
 

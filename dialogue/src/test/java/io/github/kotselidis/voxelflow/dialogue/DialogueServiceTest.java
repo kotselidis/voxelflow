@@ -10,6 +10,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CountDownLatch;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -25,7 +26,7 @@ class DialogueServiceTest {
 
     private static CompletableFuture<String> ask(DialogueService s, UUID id, String message) {
         return s.ask(id, Persona.of(id, "farmer"), "It is daytime.", message,
-                action -> CompletableFuture.completedFuture(Outcome.JUST_TALK));
+                action -> CompletableFuture.completedFuture(Outcome.JUST_TALK), soFar -> { });
     }
 
     @Test
@@ -109,7 +110,7 @@ class DialogueServiceTest {
         };
         try (DialogueService s = new DialogueService(() -> model)) {
             s.ask(A, Persona.of(A, "farmer"), "It is dark.", "Follow me",
-                    action -> CompletableFuture.completedFuture(new Outcome("Now: " + action + ".", "Coming."))).join();
+                    action -> CompletableFuture.completedFuture(new Outcome("Now: " + action + ".", "Coming.")), soFar -> { }).join();
         }
         assertEquals("(It is dark.) The traveller says: \"Follow me\"\n(Now: FOLLOW. Say so in your own words.)",
                 seen.getFirst());
@@ -119,9 +120,31 @@ class DialogueServiceTest {
     void aReplyWithoutWordsFallsBackToAPlainLine() {
         try (DialogueService s = new DialogueService(() -> (instructions, turns) -> "*nods*")) {
             assertEquals("Coming.", s.ask(A, Persona.of(A, "farmer"), "It is dark.", "Follow me",
-                    action -> CompletableFuture.completedFuture(new Outcome("You follow.", "Coming."))).join());
+                    action -> CompletableFuture.completedFuture(new Outcome("You follow.", "Coming.")), soFar -> { }).join());
             assertEquals("Hmm.", ask(s, A, "hi").join());
         }
+    }
+
+    @Test
+    void theReplyCanBeWatchedWhileItIsWritten() {
+        DialogueModel model = new DialogueModel() {
+            @Override
+            public String reply(String instructions, List<String> turns) {
+                throw new AssertionError();
+            }
+
+            @Override
+            public String reply(String instructions, List<String> turns, Consumer<String> pieces) {
+                List.of("*nods", "* Well", " met", ".").forEach(pieces);
+                return "*nods* Well met.";
+            }
+        };
+        List<String> seen = new ArrayList<>();
+        try (DialogueService s = new DialogueService(() -> model)) {
+            assertEquals("Well met.", s.ask(A, Persona.of(A, "farmer"), "It is dark.", "hi",
+                    action -> CompletableFuture.completedFuture(Outcome.JUST_TALK), seen::add).join());
+        }
+        assertEquals(List.of("Well", "Well met", "Well met."), seen);
     }
 
     @Test

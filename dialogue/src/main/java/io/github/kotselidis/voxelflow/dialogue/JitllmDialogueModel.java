@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /** A local GGUF chat model running on the GPU through jitllm. */
 public final class JitllmDialogueModel implements DialogueModel {
@@ -61,6 +62,11 @@ public final class JitllmDialogueModel implements DialogueModel {
 
     @Override
     public String reply(String instructions, List<String> turns) {
+        return reply(instructions, turns, piece -> { });
+    }
+
+    @Override
+    public String reply(String instructions, List<String> turns, Consumer<String> pieces) {
         List<ChatMessage> messages = new ArrayList<>();
         messages.add(ChatMessage.of(ChatRole.SYSTEM, instructions));
         for (int i = 0; i < turns.size(); i++) {
@@ -71,6 +77,7 @@ public final class JitllmDialogueModel implements DialogueModel {
                 .maxNewTokens(MAX_REPLY_TOKENS)
                 .temperature(0.7f)
                 .topP(0.9f)
+                .onToken(pieces)
                 .build()).text();
     }
 

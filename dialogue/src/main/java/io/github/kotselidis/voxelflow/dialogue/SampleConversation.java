@@ -31,7 +31,7 @@ public final class SampleConversation {
                 for (String line : LINES) {
                     long asked = System.nanoTime();
                     String reply = service.ask(villager, persona, "It is dusk and raining.", line,
-                            action -> CompletableFuture.completedFuture(Outcome.JUST_TALK)).join();
+                            action -> CompletableFuture.completedFuture(Outcome.JUST_TALK), soFar -> { }).join();
                     System.out.printf("> %s%n  %s [%d ms]%n", line, reply, (System.nanoTime() - asked) / 1_000_000);
                 }
             }

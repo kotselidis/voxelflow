@@ -65,6 +65,11 @@ public final class Terrain {
         return cost(cells[index(x, z)]) != 0;
     }
 
+    /** The floor height given to {@link #setWalkable}; 0 for blocked columns. */
+    public int height(int x, int z) {
+        return cells[index(x, z)] >> 8 & 0xFFFF;
+    }
+
     int index(int x, int z) {
         if (x < 0 || z < 0 || x >= width || z >= depth) {
             throw new IndexOutOfBoundsException("(" + x + ", " + z + ")");
