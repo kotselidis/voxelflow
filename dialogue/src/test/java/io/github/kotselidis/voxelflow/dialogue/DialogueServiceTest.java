@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Timeout;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -25,7 +27,7 @@ class DialogueServiceTest {
     private static final UUID B = new UUID(2, 2);
 
     private static CompletableFuture<String> ask(DialogueService s, UUID id, String message) {
-        return s.ask(id, Persona.of(id, "farmer"), "It is daytime.", message,
+        return s.ask(id, Persona.of(id, "Finn", "farmer"), "It is daytime.", message,
                 action -> CompletableFuture.completedFuture(Outcome.JUST_TALK), soFar -> { });
     }
 
@@ -109,7 +111,7 @@ class DialogueServiceTest {
             }
         };
         try (DialogueService s = new DialogueService(() -> model)) {
-            s.ask(A, Persona.of(A, "farmer"), "It is dark.", "Follow me",
+            s.ask(A, Persona.of(A, "Finn", "farmer"), "It is dark.", "Follow me",
                     action -> CompletableFuture.completedFuture(new Outcome("Now: " + action + ".", "Coming.")), soFar -> { }).join();
         }
         assertEquals("(It is dark.) The traveller says: \"Follow me\"\n(Now: FOLLOW. Say so in your own words.)",
@@ -119,7 +121,7 @@ class DialogueServiceTest {
     @Test
     void aReplyWithoutWordsFallsBackToAPlainLine() {
         try (DialogueService s = new DialogueService(() -> (instructions, turns) -> "*nods*")) {
-            assertEquals("Coming.", s.ask(A, Persona.of(A, "farmer"), "It is dark.", "Follow me",
+            assertEquals("Coming.", s.ask(A, Persona.of(A, "Finn", "farmer"), "It is dark.", "Follow me",
                     action -> CompletableFuture.completedFuture(new Outcome("You follow.", "Coming.")), soFar -> { }).join());
             assertEquals("Hmm.", ask(s, A, "hi").join());
         }
@@ -141,10 +143,19 @@ class DialogueServiceTest {
         };
         List<String> seen = new ArrayList<>();
         try (DialogueService s = new DialogueService(() -> model)) {
-            assertEquals("Well met.", s.ask(A, Persona.of(A, "farmer"), "It is dark.", "hi",
+            assertEquals("Well met.", s.ask(A, Persona.of(A, "Finn", "farmer"), "It is dark.", "hi",
                     action -> CompletableFuture.completedFuture(Outcome.JUST_TALK), seen::add).join());
         }
         assertEquals(List.of("Well", "Well met", "Well met."), seen);
+    }
+
+    @Test
+    void namesAreUniqueUntilTheyRunOut() {
+        Set<String> taken = new HashSet<>();
+        for (int i = 0; i < 96; i++) {
+            assertTrue(taken.add(Persona.name(new UUID(i, i * 7L), taken)));
+        }
+        assertTrue(taken.contains(Persona.name(A, taken)));
     }
 
     @Test

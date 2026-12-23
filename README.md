@@ -4,7 +4,7 @@ Crowds and conversation for voxel worlds, in Java, running on the GPU through [T
 
 **Crowds.** One flow field gives every walkable column its best next step towards the nearest goal, so any number of mobs can share it. They keep their distance from each other and find a new way when blocks change.
 
-**Conversation.** Villagers answer in character using a language model on your own machine, through [jitllm](https://github.com/beehive-lab/jitllm). Nothing is sent to a server, and the game never waits for a reply. Ask one to follow you, wait, go home, call the village or raise the alarm, and it does. Calls and alarms spread by word of mouth from villager to villager.
+**Conversation.** Each villager has its own name and answers in character using a language model on your own machine, through [jitllm](https://github.com/beehive-lab/jitllm). Nothing is sent to a server, and the game never waits for a reply. Ask one to follow you, wait, go home, call the village or raise the alarm, and it does. Calls and alarms spread by word of mouth from villager to villager.
 
 - `core`: the flow-field solvers. No Minecraft dependency.
 - `dialogue`: villager personas, memory and the language model. No Minecraft dependency.
@@ -93,6 +93,8 @@ The storm scene with 50 villagers and Granite 4.0 1B on the same machine, in a s
 | A villager talking | 8.2 ms | 10.1 ms | 5.9 ms |
 | Everyone walking to the square | 8.1 ms | 9.9 ms | 5.0 ms |
 | Everyone running home in the storm | 8.2 ms | 9.9 ms | 4.0 ms |
+
+In a run without that limit, a villager talking lowered the frame rate from 787 to 454 frames per second with the same view, so the language model does take GPU time from the game. Slower GPUs will notice it more.
 
 ## Limitations
 

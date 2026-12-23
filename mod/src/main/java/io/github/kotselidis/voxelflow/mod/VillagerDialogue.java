@@ -89,7 +89,7 @@ public final class VillagerDialogue {
 
     /** Returns null when the villager or the queue is busy; otherwise the reply, once it has been spoken. */
     public CompletableFuture<String> talk(LivingEntity speaker, Villager villager, String message) {
-        Persona persona = Persona.of(villager.getUUID(), trade(villager));
+        Persona persona = Persona.of(villager.getUUID(), Names.of(villager), trade(villager));
         CompletableFuture<String> reply = service.ask(villager.getUUID(), persona, surroundings(villager), message,
                 action -> CompletableFuture.supplyAsync(
                         () -> VoxelFlowMod.errands().perform(action, villager, speaker), server::execute),

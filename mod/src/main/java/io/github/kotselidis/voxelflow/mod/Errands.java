@@ -99,7 +99,8 @@ final class Errands {
                     "But we have nowhere to hide!");
         }
         spread(villager, v -> pick(v, goHome(v, true) ? RUNNING : LOST), () -> { });
-        return new Outcome("You have just warned the whole village, and everyone is running home.",
+        return new Outcome("You believe the traveller and you are frightened.",
+                "Shout a short, urgent warning to the whole village, telling everyone to run home.",
                 "Everyone, get inside!");
     }
 

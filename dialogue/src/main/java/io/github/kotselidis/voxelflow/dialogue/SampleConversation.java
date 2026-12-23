@@ -26,7 +26,7 @@ public final class SampleConversation {
             System.out.printf("Ready in %.1f s%n", (System.nanoTime() - start) / 1e9);
             for (long id = 3; id <= 4; id++) {
                 UUID villager = new UUID(id, id);
-                Persona persona = Persona.of(villager, id == 3 ? "farmer" : "librarian");
+                Persona persona = Persona.of(villager, id == 3 ? "Doran" : "Elsie", id == 3 ? "farmer" : "librarian");
                 System.out.printf("%n%s, %s, %s%n", persona.name(), persona.trade(), persona.temperament());
                 for (String line : LINES) {
                     long asked = System.nanoTime();

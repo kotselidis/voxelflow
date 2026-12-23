@@ -83,7 +83,7 @@ public final class DialogueService implements AutoCloseable {
                          Consumer<String> progress) {
         String line = "(" + surroundings + ") The traveller says: \"" + said + "\"";
         if (!outcome.situation().isEmpty()) {
-            line += "\n(" + outcome.situation() + " Say so in your own words.)";
+            line += "\n(" + outcome.situation() + " " + outcome.manner() + ")";
         }
         List<String> turns = new ArrayList<>(memories.getOrDefault(villager, List.of()));
         turns.add(line);

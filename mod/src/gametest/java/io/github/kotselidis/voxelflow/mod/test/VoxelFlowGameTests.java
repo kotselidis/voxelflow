@@ -9,21 +9,26 @@ import io.github.kotselidis.voxelflow.Terrain;
 import io.github.kotselidis.voxelflow.dialogue.Action;
 import io.github.kotselidis.voxelflow.dialogue.DialogueModel;
 import io.github.kotselidis.voxelflow.mod.Crowd;
+import io.github.kotselidis.voxelflow.mod.Names;
 import io.github.kotselidis.voxelflow.mod.VillagerDialogue;
 import io.github.kotselidis.voxelflow.mod.VoxelFlowMod;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.storage.TagValueOutput;
 import org.slf4j.LoggerFactory;
 
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -99,6 +104,21 @@ public class VoxelFlowGameTests {
             }
             helper.assertTrue(seen.get() == 1 && bubble(villager).isEmpty(), "bubble should show the reply, then go");
         });
+    }
+
+    @GameTest
+    public void everyVillagerHasItsOwnNameAndKeepsIt(GameTestHelper helper) {
+        Set<String> names = new HashSet<>();
+        for (int i = 0; i < 50; i++) {
+            Villager villager = helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 1 + i % 6, 1, 1 + i / 6 % 6);
+            String name = Names.of(villager);
+            helper.assertTrue(names.add(name), name + " is taken");
+            helper.assertTrue(Names.of(villager).equals(name), "the name changed");
+            TagValueOutput saved = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, helper.getLevel().registryAccess());
+            villager.saveWithoutId(saved);
+            helper.assertTrue(saved.buildResult().toString().contains('"' + name + '"'), "the name is not saved");
+        }
+        helper.succeed();
     }
 
     private static String bubble(Villager villager) {
