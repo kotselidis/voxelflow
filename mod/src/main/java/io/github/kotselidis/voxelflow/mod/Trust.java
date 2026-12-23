@@ -1,60 +1,179 @@
 package io.github.kotselidis.voxelflow.mod;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import io.github.kotselidis.voxelflow.GpuRuntime;
 import io.github.kotselidis.voxelflow.dialogue.Persona;
+import io.github.kotselidis.voxelflow.trust.Experience;
+import io.github.kotselidis.voxelflow.trust.Judgement;
+import io.github.kotselidis.voxelflow.trust.Mind;
+import io.github.kotselidis.voxelflow.trust.TrustTrainer;
+import io.github.kotselidis.voxelflow.trust.Warning;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.npc.villager.Villager;
 
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-/** Who has raised false alarms, as each villager remembers it. Saved with the villager. */
-public final class Trust {
-    private static final AttachmentType<Map<UUID, Integer>> FALSE_ALARMS = AttachmentRegistry.createPersistent(
-            Identifier.fromNamespaceAndPath("voxelflow", "false_alarms"),
-            Codec.unboundedMap(UUIDUtil.STRING_CODEC, Codec.INT));
+/**
+ * What each villager has learned about whom to believe. The warnings it has lived through are saved with it; with a
+ * GPU, a small network of its own is trained on them in the background.
+ */
+public final class Trust implements AutoCloseable {
+    private static final Codec<Experience> EXPERIENCE = RecordCodecBuilder.create(i -> i.group(
+            UUIDUtil.STRING_CODEC.fieldOf("speaker").forGetter(e -> e.warning().speaker()),
+            Codec.STRING.xmap(Trust::topic, Warning.Topic::name).fieldOf("topic").forGetter(e -> e.warning().topic()),
+            Codec.BOOL.fieldOf("raining").forGetter(e -> e.warning().raining()),
+            Codec.BOOL.fieldOf("dark").forGetter(e -> e.warning().dark()),
+            Codec.BOOL.fieldOf("true").forGetter(Experience::wasTrue)
+    ).apply(i, (speaker, topic, raining, dark, wasTrue) ->
+            new Experience(new Warning(speaker, topic, raining, dark), wasTrue)));
+    private static final AttachmentType<List<Experience>> EXPERIENCES = AttachmentRegistry.createPersistent(
+            Identifier.fromNamespaceAndPath("voxelflow", "experiences"), EXPERIENCE.listOf());
 
-    private Trust() {
-    }
+    /** Only touched by the training thread. */
+    private static final class Training {
+        private static final TrustTrainer TRAINER = start();
 
-    /** Loads this class, since saved data must be registered before any world opens. */
-    static void register() {
-    }
-
-    /** How many false alarms by {@code speaker} this villager has fallen for since the last true one. */
-    public static int falseAlarms(Villager villager, LivingEntity speaker) {
-        Map<UUID, Integer> known = villager.getAttached(FALSE_ALARMS);
-        return known == null ? 0 : known.getOrDefault(speaker.getUUID(), 0);
-    }
-
-    /** Most villagers are fooled once. A few forgive the first time, but nobody the second. */
-    public static boolean believes(Villager villager, LivingEntity speaker) {
-        int lies = falseAlarms(villager, speaker);
-        return lies == 0 || lies == 1 && Persona.of(villager.getUUID(), "", "").isTrusting();
-    }
-
-    static void lose(Villager villager, LivingEntity speaker) {
-        set(villager, speaker, falseAlarms(villager, speaker) + 1);
-    }
-
-    static void restore(Villager villager, LivingEntity speaker) {
-        set(villager, speaker, 0);
-    }
-
-    private static void set(Villager villager, LivingEntity speaker, int count) {
-        Map<UUID, Integer> known = villager.getAttached(FALSE_ALARMS);
-        // Attached values must not be changed in place.
-        Map<UUID, Integer> updated = known == null ? new HashMap<>() : new HashMap<>(known);
-        if (count == 0) {
-            updated.remove(speaker.getUUID());
-        } else {
-            updated.put(speaker.getUUID(), count);
+        private static TrustTrainer start() {
+            GpuRuntime.start();
+            // Libraries look for their services through this, which would not see inside the mod.
+            Thread.currentThread().setContextClassLoader(TrustTrainer.class.getClassLoader());
+            return new TrustTrainer();
         }
-        villager.setAttached(FALSE_ALARMS, updated.isEmpty() ? null : Map.copyOf(updated));
+    }
+
+    private final Map<UUID, Mind> minds = new ConcurrentHashMap<>();
+    private final Set<Villager> pupils = new LinkedHashSet<>();
+    private final ExecutorService executor;
+    private volatile boolean isTraining;
+
+    Trust() {
+        executor = GpuRuntime.isAvailable() ? Executors.newSingleThreadExecutor(
+                Thread.ofPlatform().name("voxelflow-trust").daemon().factory()) : null;
+    }
+
+    /** Saved data must be registered before any world opens. */
+    static void register() {
+        ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
+            if (entity instanceof Villager v && VoxelFlowMod.trust() != null && !experiences(v).isEmpty()) {
+                VoxelFlowMod.trust().learn(v);
+            }
+        });
+        ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
+            if (entity instanceof Villager v && VoxelFlowMod.trust() != null) {
+                VoxelFlowMod.trust().pupils.remove(v);
+                VoxelFlowMod.trust().minds.remove(v.getUUID());
+            }
+        });
+    }
+
+    private static Warning.Topic topic(String name) {
+        for (Warning.Topic t : Warning.Topic.values()) {
+            if (t.name().equals(name)) {
+                return t;
+            }
+        }
+        return Warning.Topic.OTHER;
+    }
+
+    static List<Experience> experiences(Villager villager) {
+        List<Experience> known = villager.getAttached(EXPERIENCES);
+        return known == null ? List.of() : known;
+    }
+
+    /** How many false alarms by {@code speaker} this villager has seen since the last true one. */
+    public static int falseAlarms(Villager villager, LivingEntity speaker) {
+        int lies = 0;
+        for (Experience e : experiences(villager)) {
+            if (e.warning().speaker().equals(speaker.getUUID())) {
+                lies = e.wasTrue() ? 0 : lies + 1;
+            }
+        }
+        return lies;
+    }
+
+    /** A warning as it sounds here and now. */
+    public static Warning warning(LivingEntity speaker, Warning.Topic topic) {
+        return new Warning(speaker.getUUID(), topic, speaker.level().isRaining(), speaker.level().isDarkOutside());
+    }
+
+    public boolean believes(Villager villager, Warning warning) {
+        return Judgement.believes(experiences(villager), isTrusting(villager), minds.get(villager.getUUID()), warning);
+    }
+
+    /** Whether this villager goes by its own trained network. */
+    public boolean hasLearned(Villager villager) {
+        return minds.containsKey(villager.getUUID());
+    }
+
+    /** The villager has seen how a warning turned out. */
+    public void remember(Villager villager, Warning warning, boolean wasTrue) {
+        // Attached values must not be changed in place.
+        List<Experience> known = new ArrayList<>(experiences(villager));
+        known.add(new Experience(warning, wasTrue));
+        villager.setAttached(EXPERIENCES,
+                List.copyOf(known.subList(Math.max(0, known.size() - TrustTrainer.REMEMBERED), known.size())));
+        learn(villager);
+    }
+
+    private void learn(Villager villager) {
+        if (executor != null) {
+            pupils.add(villager);
+        }
+    }
+
+    /** Sends whoever has something new to learn to the training thread, all together. */
+    void tick() {
+        if (pupils.isEmpty() || isTraining || executor.isShutdown()) {
+            return;
+        }
+        List<TrustTrainer.Pupil> batch = pupils.stream().filter(v -> v.isAlive() && !v.isRemoved())
+                .map(v -> new TrustTrainer.Pupil(v.getUUID(), isTrusting(v), experiences(v))).toList();
+        pupils.clear();
+        if (batch.isEmpty()) {
+            return;
+        }
+        isTraining = true;
+        executor.execute(() -> {
+            try {
+                TrustTrainer trainer = Training.TRAINER;
+                long start = System.nanoTime();
+                List<Mind> trained = trainer.train(batch);
+                for (int i = 0; i < batch.size(); i++) {
+                    minds.put(batch.get(i).id(), trained.get(i));
+                }
+                VoxelFlowMod.LOGGER.info("{} villagers learned whom to trust in {} ms", batch.size(),
+                        (System.nanoTime() - start) / 1_000_000);
+                isTraining = false;
+            } catch (Throwable e) {
+                // Leaves isTraining set, so that nobody tries again.
+                minds.clear();
+                VoxelFlowMod.LOGGER.error("Villagers cannot learn whom to trust and go by simple rules", e);
+            }
+        });
+    }
+
+    private static boolean isTrusting(Villager villager) {
+        return Persona.of(villager.getUUID(), "", "").isTrusting();
+    }
+
+    @Override
+    public void close() {
+        if (executor != null) {
+            executor.shutdown();
+        }
     }
 }

@@ -49,6 +49,10 @@ dependencies {
     include project(':core')
     implementation project(':dialogue')
     include project(':dialogue')
+    implementation project(':trust')
+    include project(':trust')
+    include "ai.beestream:jitnn-core:${jitnn_version}"
+    include "ai.beestream:jitnn-nn:${jitnn_version}"
     include "io.github.beehive-lab:jitllm:${jitllm_version}"
 }
 

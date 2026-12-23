@@ -3,6 +3,7 @@ package io.github.kotselidis.voxelflow.mod;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.kotselidis.voxelflow.GpuRuntime;
 import io.github.kotselidis.voxelflow.dialogue.DialogueService;
+import io.github.kotselidis.voxelflow.trust.Warning;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -32,6 +33,7 @@ public final class VoxelFlowMod implements ModInitializer {
     private static CrowdManager crowds;
     private static SpeechBubbles bubbles;
     private static Errands errands;
+    private static Trust trust;
     private static VillagerDialogue dialogue;
 
     /** The running server's crowds. */
@@ -51,6 +53,11 @@ public final class VoxelFlowMod implements ModInitializer {
         return errands;
     }
 
+    /** Whom the running server's villagers believe. */
+    public static Trust trust() {
+        return trust;
+    }
+
     /** The running server's villager dialogue, or null when it is off. */
     public static VillagerDialogue dialogue() {
         return dialogue;
@@ -64,16 +71,19 @@ public final class VoxelFlowMod implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             crowds = new CrowdManager();
             bubbles = new SpeechBubbles();
-            errands = new Errands(crowds, bubbles);
+            trust = new Trust();
+            errands = new Errands(crowds, bubbles, trust);
             dialogue = VillagerDialogue.start(server);
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             crowds.close();
             bubbles.close();
+            trust.close();
             if (dialogue != null) {
                 dialogue.close();
             }
         });
+        ServerTickEvents.END_SERVER_TICK.register(server -> trust.tick());
         ServerTickEvents.END_LEVEL_TICK.register(level -> {
             crowds.tick(level);
             errands.tick(level);
@@ -92,6 +102,7 @@ public final class VoxelFlowMod implements ModInitializer {
                                                 IntegerArgument.getInteger(c, "chunks")))))
                         .then(Commands.literal("demo").executes(c -> demo(c.getSource()))
                                 .then(Commands.literal("storm").executes(c -> storm(c.getSource()))))
+                        .then(Commands.literal("trust").executes(c -> trust(c.getSource())))
                         .then(Commands.literal("stop").executes(c -> stop(c.getSource()))));
         });
     }
@@ -156,6 +167,17 @@ public final class VoxelFlowMod implements ModInitializer {
         source.getServer().setWeatherParameters(0, 20 * 300, true, true);
         source.sendSuccess(() -> Component.literal("A storm is coming"), true);
         return 1;
+    }
+
+    private static int trust(CommandSourceStack source) throws CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        List<Villager> villagers = player.level().getEntitiesOfClass(Villager.class,
+                player.getBoundingBox().inflate(Errands.VILLAGE_RADIUS), Villager::isAlive);
+        long storm = villagers.stream().filter(v -> trust.believes(v, Trust.warning(player, Warning.Topic.STORM))).count();
+        long monsters = villagers.stream().filter(v -> trust.believes(v, Trust.warning(player, Warning.Topic.MONSTER))).count();
+        source.sendSuccess(() -> Component.literal("Of " + villagers.size() + " villagers, " + storm
+                + " would believe you about a storm and " + monsters + " about monsters"), false);
+        return villagers.size();
     }
 
     private static int stop(CommandSourceStack source) {

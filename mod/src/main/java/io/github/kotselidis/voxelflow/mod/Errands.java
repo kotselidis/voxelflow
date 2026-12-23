@@ -2,6 +2,7 @@ package io.github.kotselidis.voxelflow.mod;
 
 import io.github.kotselidis.voxelflow.dialogue.Action;
 import io.github.kotselidis.voxelflow.dialogue.Outcome;
+import io.github.kotselidis.voxelflow.trust.Warning;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.server.level.ServerLevel;
@@ -24,7 +25,7 @@ import java.util.function.Function;
 /** Carries out what villagers were asked to do, when it is possible. All methods run on the server thread. */
 final class Errands {
     /** How far a call to the whole village carries. */
-    private static final int VILLAGE_RADIUS = 64;
+    static final int VILLAGE_RADIUS = 64;
     private static final double LOSE_SIGHT = 48;
     private static final double WALK = 0.6;
     private static final double RUN = 0.8;
@@ -98,6 +99,7 @@ final class Errands {
         private final Villager told;
         private final LivingEntity speaker;
         private final String message;
+        private final Warning warning;
         private final Voice voice;
         private final long until;
         private final Set<Villager> believers = new LinkedHashSet<>();
@@ -107,6 +109,7 @@ final class Errands {
             this.told = told;
             this.speaker = speaker;
             this.message = message;
+            this.warning = Trust.warning(speaker, Warning.Topic.of(message));
             this.voice = voice;
             this.until = until;
         }
@@ -117,8 +120,10 @@ final class Errands {
     private final List<Going> news = new ArrayList<>();
     private final CrowdManager crowds;
     private final SpeechBubbles bubbles;
+    private final Trust trust;
 
-    Errands(CrowdManager crowds, SpeechBubbles bubbles) {
+    Errands(CrowdManager crowds, SpeechBubbles bubbles, Trust trust) {
+        this.trust = trust;
         this.crowds = crowds;
         this.bubbles = bubbles;
     }
@@ -183,12 +188,13 @@ final class Errands {
                     "But we have nowhere to hide!");
         }
         boolean danger = isDangerous(villager);
-        boolean believed = danger || Trust.believes(villager, speaker);
+        Warning heard = Trust.warning(speaker, Warning.Topic.of(message));
+        boolean believed = danger || trust.believes(villager, heard);
         Alarm alarm = alarm(villager, speaker, message, voice);
         Speakers speakers = new Speakers(voice);
         spread(villager, village, v -> {
             String warning = "A neighbour passes on a warning from the traveller: \"" + message + "\" ";
-            if (danger || Trust.believes(v, speaker)) {
+            if (danger || trust.believes(v, heard)) {
                 alarm.believers.add(v);
                 boolean home = goHome(v, true);
                 return v == villager ? "" : speakers.speak(v, new Outcome(warning
@@ -240,9 +246,15 @@ final class Errands {
         return false;
     }
 
+    private void remember(Alarm alarm, boolean wasTrue) {
+        for (Set<Villager> heard : List.of(alarm.believers, alarm.doubters)) {
+            heard.stream().filter(v -> v.isAlive() && !v.isRemoved())
+                    .forEach(v -> trust.remember(v, alarm.warning, wasTrue));
+        }
+    }
+
     private void provenRight(Alarm alarm) {
-        alarm.believers.forEach(v -> Trust.restore(v, alarm.speaker));
-        alarm.doubters.forEach(v -> Trust.restore(v, alarm.speaker));
+        remember(alarm, true);
         Speakers speakers = new Speakers(alarm.voice);
         reveal(alarm.told, alarm.doubters, v -> {
             boolean home = goHome(v, true);
@@ -254,7 +266,7 @@ final class Errands {
     }
 
     private void provenWrong(Alarm alarm) {
-        alarm.believers.forEach(v -> Trust.lose(v, alarm.speaker));
+        remember(alarm, false);
         // Whoever has found something else to do by now lets it go.
         alarm.believers.removeIf(v -> !errands.containsKey(v) || !errands.get(v).hide);
         Speakers speakers = new Speakers(alarm.voice);

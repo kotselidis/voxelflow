@@ -57,6 +57,7 @@ public class StoryRun extends FilmScene {
             logOutside();
 
             recorder.hold();
+            command("voxelflow trust");
             command("voxelflow stop");
             move(centre.x, centre.y, centre.z + 4.5, 180, 0);
             sleep(1);
@@ -79,10 +80,11 @@ public class StoryRun extends FilmScene {
             sleep(4.5);
             cut(view(20, 1.6, -10, 14, 1.4, -18), view(18.5, 1.7, -11, 14, 1.4, -18), 4);
             sleep(4);
-            title("Key lines written live by Granite 4.0 1B\nRunning on this laptop's GPU, in Java\njitllm + TornadoVM", 2, 7.5);
+            title("Words by Granite 4.0 1B, trust learned live\nRunning on this laptop's GPU, in Java\njitllm + jitNN + TornadoVM", 2, 7.5);
             cut(view(-6, 12, 26, 0, 0, -2), view(-8, 18, 38, 0, 0, -2), 8);
             sleep(8);
         }
+        command("voxelflow trust");
         addCaptions(clean, folder.resolve("story-captioned.mp4"), captions);
         logOutside();
     }

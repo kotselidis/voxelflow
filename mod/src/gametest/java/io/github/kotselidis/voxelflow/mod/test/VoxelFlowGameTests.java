@@ -13,6 +13,7 @@ import io.github.kotselidis.voxelflow.mod.Names;
 import io.github.kotselidis.voxelflow.mod.Trust;
 import io.github.kotselidis.voxelflow.mod.VillagerDialogue;
 import io.github.kotselidis.voxelflow.mod.VoxelFlowMod;
+import io.github.kotselidis.voxelflow.trust.Warning;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -240,7 +241,7 @@ public class VoxelFlowGameTests {
                 step.set(reply.get() == null ? 3 : 4);
             }
             if (step.get() == 4 && reply.get().isDone()) {
-                boolean trusting = Trust.believes(villager, liar);
+                boolean trusting = VoxelFlowMod.trust().believes(villager, Trust.warning(liar, Warning.Topic.STORM));
                 helper.assertTrue(reply.get().join().contains("false warning") != trusting, "wrong answer: " + reply.get().join());
                 helper.getLevel().getServer().setWeatherParameters(0, 6000, true, true);
                 step.set(5);
@@ -248,6 +249,30 @@ public class VoxelFlowGameTests {
             helper.assertTrue(step.get() == 5 && Trust.falseAlarms(villager, liar) == 0 && atHome,
                     "stuck at " + step.get() + ", false alarms " + Trust.falseAlarms(villager, liar));
             helper.getLevel().getServer().setWeatherParameters(6000, 0, false, false);
+        });
+    }
+
+    @GameTest(maxTicks = 6000)
+    public void villagersLearnWhatSomebodyLiesAbout(GameTestHelper helper) {
+        if (!GpuRuntime.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        floor(helper);
+        Villager villager = helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 1, 1, 1);
+        Villager liar = helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 1, 1, 3);
+        Villager stranger = helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 3, 1, 1);
+        Trust trust = VoxelFlowMod.trust();
+        for (int i = 0; i < 3; i++) {
+            trust.remember(villager, Trust.warning(liar, Warning.Topic.STORM), false);
+            trust.remember(villager, Trust.warning(liar, Warning.Topic.MONSTER), true);
+        }
+        helper.succeedWhen(() -> {
+            pause();
+            helper.assertTrue(trust.hasLearned(villager), "not trained yet");
+            helper.assertTrue(!trust.believes(villager, Trust.warning(liar, Warning.Topic.STORM)), "believes the lie");
+            helper.assertTrue(trust.believes(villager, Trust.warning(liar, Warning.Topic.MONSTER)), "doubts the truth");
+            helper.assertTrue(trust.believes(villager, Trust.warning(stranger, Warning.Topic.STORM)), "doubts a stranger");
         });
     }
 

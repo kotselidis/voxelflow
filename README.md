@@ -6,8 +6,11 @@ Crowds and conversation for voxel worlds, in Java, running on the GPU through [T
 
 **Conversation.** Each villager has its own name and answers in character using a language model on your own machine, through [jitllm](https://github.com/beehive-lab/jitllm). Nothing is sent to a server, and the game never waits for a reply. Ask one to follow you, wait, go home, call the village or raise the alarm, and it does. Calls and alarms spread by word of mouth from villager to villager.
 
+**Trust.** Every villager has a small neural network of its own that learns, while you play, whose warnings to believe. A whole village trains together on the GPU through [jitNN](https://github.com/beestream-ai/jitNN).
+
 - `core`: the flow-field solvers. No Minecraft dependency.
 - `dialogue`: villager personas, memory and the language model. No Minecraft dependency.
+- `trust`: the networks that learn whom to believe. No Minecraft dependency.
 - `mod`: a Fabric mod for Minecraft Java Edition 26.4.1.
 
 Distances are integers with a single correct answer, so the CPU and GPU solvers return identical fields.
@@ -27,6 +30,7 @@ Gradle picks Metal on macOS and OpenCL elsewhere. `-Pgpu=cuda`, `opencl` or `met
 ./gradlew :mod:runGametest
 ./gradlew :core:benchmark
 ./gradlew :core:movingTargets
+./gradlew :trust:evaluateTrust
 ./gradlew :mod:runDemo -Pmodel=/path/to/model.gguf   # plays the storm scene in the game and logs frame times
 ./gradlew :mod:runDemo -Pscene=film -Pmodel=/path/to/model.gguf   # films the storm scene to mod/build/demo/film; needs ffmpeg
 ./gradlew :mod:runDemo -Pscene=story -Pmodel=/path/to/model.gguf  # films a false alarm, the distrust that follows and a real storm
@@ -50,11 +54,14 @@ Say it in your own words. Villagers understand these requests:
 | Call the village | "Everyone, come here!" | Villagers within 64 blocks walk to you |
 | Raise the alarm | "Zombies! Everyone inside!" | Villagers within 64 blocks run to their beds and stay there for a minute, or until a thunderstorm ends |
 
-Villagers remember false alarms. If no thunderstorm or monster turns up within 30 seconds, those who hid come back to complain, and most will not believe your next warning. A few forgive the first lie, nobody the second. A warning that proves true, or danger they can see, wins their trust back. This is saved with the world, separately for each villager and player.
+Villagers remember how your warnings turn out. If no thunderstorm or monster turns up within 30 seconds, those who hid come back to complain, and most will not believe the same warning again. A few forgive the first lie. Each villager learns from its last 16 warnings: who gave them, whether they were about a storm or monsters, and whether it was raining or dark. One lie about a storm makes most of them doubt you about monsters too, but if your monster warnings keep proving true, they learn to believe those and still ignore the storms. Being right wins trust back, though after several lies it takes more than once. Somebody who has never lied to a villager is always believed, and so is danger it can see. The warnings are saved with the world, separately for each villager.
+
+Without a GPU, simple rules decide instead: most villagers are fooled once, a few twice, and one true warning restores their trust.
 
 With operator permissions:
 
 - `/voxelflow gather [chunks]` calls the villagers in a square of that many chunks (default 16, maximum 64) to where you stand
+- `/voxelflow trust` tells you how many villagers within 64 blocks would believe you, about a storm and about monsters
 - `/voxelflow stop` lets them go
 - `/voxelflow demo` builds a village with 50 villagers around you, on flat, empty ground such as a superflat world
 - `/voxelflow demo storm` starts a thunderstorm
@@ -102,6 +109,18 @@ Requests understood correctly, on 60 phrases that were not used while writing th
 
 With Granite, deciding and answering together took about 0.8 to 1.1 seconds on the same machine, outside the game. Measure another model with `./gradlew :dialogue:evaluateActions -Pmodel=/path/to/model.gguf`.
 
+How often a villager judges a warning rightly, after its first four from players with a habit. 64 villagers, 12 warnings each, average of two runs that were not used for tuning.
+
+| The player | Simple rules | Learned |
+|---|---|---|
+| Always honest | 100% | 100% |
+| Always lying | 100% | 99% |
+| One honest and one lying player | 99% | 96% |
+| Lies about storms only | 49% | 95% |
+| Honest only in the rain | 49% | 90% |
+
+Training 64 villagers takes about 50 ms on an M4 Pro, on a background thread, plus under a second the first time while the kernels compile.
+
 The storm scene with 50 villagers and Granite 4.0 1B on the same machine, in a small window. Every part ran at 120 frames per second, which appears to be the display's limit.
 
 | Scene | Frame time, median | 99th percentile | Server tick, 99th percentile |
@@ -129,7 +148,8 @@ About 4,000 is the most this machine can move at full speed, with some ticks alr
 - Only the open-air surface is mapped. Interiors, caves and water are not.
 - Block changes are noticed within a few seconds, on maps up to 256×256 blocks (16 chunks). Larger maps are read once per command.
 - Apart from the villager you speak to, only the first five to react find their own words. The others use stock lines.
-- Whether a villager believes a warning is decided by fixed rules. The language model only puts it into words.
+- The language model does not decide whom to believe. It only puts the decision into words.
+- Warnings are sorted into storms, monsters and everything else by English keywords.
 - Replies are checked against a short list of unsuitable words, which will not catch everything.
 - Unloaded chunks count as blocked.
 - Villagers answer one at a time, and forget conversations, though not false alarms, when the server stops.
