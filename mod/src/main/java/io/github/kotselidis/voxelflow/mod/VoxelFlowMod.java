@@ -59,6 +59,7 @@ public final class VoxelFlowMod implements ModInitializer {
     @Override
     public void onInitialize() {
         Names.register();
+        Trust.register();
         LOGGER.info("GPU flow fields {}", GpuRuntime.isAvailable() ? "available" : "unavailable, using the CPU");
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             crowds = new CrowdManager();

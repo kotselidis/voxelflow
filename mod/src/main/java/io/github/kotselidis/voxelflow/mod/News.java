@@ -15,6 +15,7 @@ final class News {
     private static final double EARSHOT = 7;
     private static final int MIN_DELAY = 6;
     private static final int EXTRA_DELAY = 14;
+    private static final int NOTICING_DELAY = 40;
     /** One villager in this many says something out loud. */
     private static final int TALKERS = 3;
 
@@ -35,6 +36,14 @@ final class News {
         unaware.remove(source);
         reaction.apply(source);
         tellNeighbours(source);
+    }
+
+    /** For something everyone can see for themselves: nobody waits to be told. */
+    void isPlainToSee() {
+        for (Villager v : unaware) {
+            hearing.put(v, level.getGameTime() + MIN_DELAY + v.getRandom().nextInt(NOTICING_DELAY));
+        }
+        unaware.clear();
     }
 
     ServerLevel level() {

@@ -28,6 +28,11 @@ public record Persona(String name, String trade, String temperament) {
                 TEMPERAMENTS[Math.floorMod(id.getMostSignificantBits(), TEMPERAMENTS.length)]);
     }
 
+    /** Gives a liar a second chance, out of fear or because the first time is forgotten. */
+    public boolean isTrusting() {
+        return temperament.startsWith("nervous") || temperament.startsWith("dreamy");
+    }
+
     /** A name for this villager that is not in {@code taken}, unless every name is. */
     public static String name(UUID id, Set<String> taken) {
         int first = Math.floorMod(id.getLeastSignificantBits(), NAMES.length);
@@ -44,6 +49,6 @@ public record Persona(String name, String trade, String temperament) {
         return "You are " + name + ", a villager in a small world made of blocks. Your trade: " + trade
                 + ". You are " + temperament + ". A traveller is talking to you. "
                 + "Reply in character with one or two short spoken sentences. "
-                + "Do not describe actions, and never mention being an AI or a game character.";
+                + "Keep it suitable for children. Do not describe actions, and never mention being an AI or a game character.";
     }
 }

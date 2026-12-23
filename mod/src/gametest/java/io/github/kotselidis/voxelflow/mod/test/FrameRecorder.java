@@ -25,7 +25,9 @@ public final class FrameRecorder implements AutoCloseable {
 
     private final Path file;
     private final BlockingQueue<Frame> frames = new ArrayBlockingQueue<>(WAITING_FRAMES);
-    private final long start = System.nanoTime();
+    private volatile long start = System.nanoTime();
+    /** When filming was interrupted, or 0. */
+    private volatile long heldAt;
     private final Thread writer;
     private long nextSlot;
     private volatile long missed;
@@ -46,10 +48,23 @@ public final class FrameRecorder implements AutoCloseable {
     }
 
     double seconds() {
-        return (System.nanoTime() - start) / 1e9;
+        return ((heldAt != 0 ? heldAt : System.nanoTime()) - start) / 1e9;
+    }
+
+    /** Leaves out everything until {@link #resume}. */
+    void hold() {
+        heldAt = System.nanoTime();
+    }
+
+    void resume() {
+        start += System.nanoTime() - heldAt;
+        heldAt = 0;
     }
 
     private void grab(GameRenderer renderer) {
+        if (heldAt != 0) {
+            return;
+        }
         long slot = (System.nanoTime() - start) * FPS / 1_000_000_000L;
         if (slot < nextSlot) {
             return;

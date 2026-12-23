@@ -14,6 +14,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * Answers one line at a time on its own thread, sharing a single model between all villagers.
@@ -25,6 +26,10 @@ public final class DialogueService implements AutoCloseable {
     static final int REMEMBERED_TURNS = 8;
     static final int REMEMBERED_VILLAGERS = 64;
     static final int MAX_WAITING = 8;
+    private static final Pattern UNSUITABLE = Pattern.compile("\\b(on crack|cocaine|heroin|meth|junkie|drugs?"
+            + "|(mother)?fuck\\w*|\\w*shit\\w*|bitch\\w*|bastards?|assholes?|arseholes?|cunts?|dickheads?|piss\\w*|sluts?|whores?"
+            + "|rape\\w*|porn\\w*|sexy?|suicide|kill yourself)\\b", Pattern.CASE_INSENSITIVE);
+    static final int MAX_REMARKS = 6;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().name("voxelflow-dialogue").daemon().factory());
@@ -79,9 +84,27 @@ public final class DialogueService implements AutoCloseable {
                 .whenComplete((reply, error) -> busy.remove(villager));
     }
 
+    /**
+     * Lets a villager say something unprompted, and remember it.
+     *
+     * @param outcome what it reacts to and how
+     * @return the remark, or null when the villager or the queue is busy; leaves room for players' own questions
+     */
+    public CompletableFuture<String> remark(UUID villager, Persona persona, String surroundings, Outcome outcome,
+                                            Consumer<String> progress) {
+        if (closed || busy.size() >= MAX_REMARKS || !busy.add(villager)) {
+            return null;
+        }
+        return model.thenApplyAsync(m -> answer(villager, persona, "(" + surroundings + ")", outcome, progress), executor)
+                .whenComplete((reply, error) -> busy.remove(villager));
+    }
+
     private String reply(UUID villager, Persona persona, String surroundings, String said, Outcome outcome,
                          Consumer<String> progress) {
-        String line = "(" + surroundings + ") The traveller says: \"" + said + "\"";
+        return answer(villager, persona, "(" + surroundings + ") The traveller says: \"" + said + "\"", outcome, progress);
+    }
+
+    private String answer(UUID villager, Persona persona, String line, Outcome outcome, Consumer<String> progress) {
         if (!outcome.situation().isEmpty()) {
             line += "\n(" + outcome.situation() + " " + outcome.manner() + ")";
         }
@@ -90,18 +113,23 @@ public final class DialogueService implements AutoCloseable {
         StringBuilder written = new StringBuilder();
         String full = model.join().reply(persona.instructions(), turns, piece -> {
             String soFar = withoutName(cleanUnfinished(written.append(piece).toString()), persona.name());
-            if (!soFar.isEmpty()) {
+            if (!soFar.isEmpty() && isSuitable(soFar)) {
                 progress.accept(soFar);
             }
         });
         String reply = withoutName(cleanReply(full), persona.name());
-        if (reply.isEmpty()) {
+        if (reply.isEmpty() || !isSuitable(reply)) {
             reply = outcome.line();
         }
         turns.add(reply);
         memories.put(villager, turns.size() > REMEMBERED_TURNS
                 ? new ArrayList<>(turns.subList(turns.size() - REMEMBERED_TURNS, turns.size())) : turns);
         return reply;
+    }
+
+    /** A plain word list. It catches slips of the model, not every way to be rude. */
+    static boolean isSuitable(String text) {
+        return !UNSUITABLE.matcher(text).find();
     }
 
     /** Models sometimes write a script: {@code Finn: "Hello"} or {@code Finn says, "Hello"}. */
@@ -114,7 +142,8 @@ public final class DialogueService implements AutoCloseable {
     static String cleanReply(String text) {
         String s = clean(text, MAX_REPLY);
         int end = Math.max(s.lastIndexOf('.'), Math.max(s.lastIndexOf('!'), s.lastIndexOf('?')));
-        return end > 0 ? s.substring(0, end + 1) : s;
+        // "Not again," is better off as "Not again."
+        return end > 0 ? s.substring(0, end + 1) : s.replaceFirst("[,;:\\s-]+$", ".");
     }
 
     /** Leaves out a stage direction that has only just begun. */
@@ -132,6 +161,9 @@ public final class DialogueService implements AutoCloseable {
                 .strip();
         if (s.length() > 1 && s.startsWith("\"") && s.endsWith("\"")) {
             s = s.substring(1, s.length() - 1).strip();
+        } else if (s.startsWith("\"") && s.indexOf('"', 1) < 0) {
+            // Opened, but never closed.
+            s = s.substring(1).strip();
         }
         if (s.length() > limit) {
             s = s.substring(0, limit);

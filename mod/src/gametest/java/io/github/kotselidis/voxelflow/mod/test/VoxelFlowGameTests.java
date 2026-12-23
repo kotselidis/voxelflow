@@ -10,6 +10,7 @@ import io.github.kotselidis.voxelflow.dialogue.Action;
 import io.github.kotselidis.voxelflow.dialogue.DialogueModel;
 import io.github.kotselidis.voxelflow.mod.Crowd;
 import io.github.kotselidis.voxelflow.mod.Names;
+import io.github.kotselidis.voxelflow.mod.Trust;
 import io.github.kotselidis.voxelflow.mod.VillagerDialogue;
 import io.github.kotselidis.voxelflow.mod.VoxelFlowMod;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -23,6 +24,11 @@ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.core.Direction;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import org.slf4j.LoggerFactory;
 
 import java.util.Arrays;
@@ -184,6 +190,64 @@ public class VoxelFlowGameTests {
             for (Villager v : village) {
                 helper.assertTrue(v.distanceToSqr(caller) < 9, "not everyone is here");
             }
+        });
+    }
+
+    /** Run on its own with -Ptests=voxelflow-gametest:*false_alarm*, as it changes the weather. */
+    @GameTest(maxTicks = 6000, skyAccess = true)
+    public void aFalseAlarmCostsTrustUntilTheDangerIsReal(GameTestHelper helper) {
+        if (System.getProperty("fabric-api.gametest.filter") == null) {
+            helper.succeed();
+            return;
+        }
+        floor(helper);
+        Villager villager = helper.spawn(EntityTypes.VILLAGER, 1, 1, 1);
+        Villager liar = helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 1, 1, 2);
+        // A real bed, as villagers forget a home that has none.
+        BlockState bed = Blocks.BED.pick(DyeColor.RED).defaultBlockState()
+                .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.SOUTH);
+        helper.setBlock(new BlockPos(6, 1, 5), bed.setValue(BlockStateProperties.BED_PART, BedPart.FOOT));
+        helper.setBlock(new BlockPos(6, 1, 6), bed.setValue(BlockStateProperties.BED_PART, BedPart.HEAD));
+        BlockPos home = helper.absolutePos(new BlockPos(6, 1, 6));
+        villager.getBrain().setMemory(MemoryModuleType.HOME, GlobalPos.of(helper.getLevel().dimension(), home));
+        VillagerDialogue dialogue = new VillagerDialogue(helper.getLevel().getServer(), () -> always(Action.SHELTER));
+        AtomicInteger step = new AtomicInteger(-1);
+        AtomicReference<CompletableFuture<String>> reply = new AtomicReference<>();
+        // An earlier run may have left a storm behind.
+        helper.getLevel().getServer().setWeatherParameters(6000, 0, false, false);
+        helper.succeedWhen(() -> {
+            pause();
+            boolean atHome = villager.distanceToSqr(home.getX() + 0.5, home.getY(), home.getZ() + 0.5) < 18;
+            if (step.get() == -1 && !helper.getLevel().isRaining()) {
+                dialogue.talk(liar, villager, "A storm!");
+                step.set(0);
+            }
+            if (step.get() == 0 && atHome) {
+                helper.assertTrue(Trust.falseAlarms(villager, liar) == 0, "too early to tell");
+                step.set(1);
+            }
+            if (step.get() == 1 && Trust.falseAlarms(villager, liar) == 1) {
+                step.set(2);
+            }
+            if (step.get() == 2 && bubble(villager).contains("The traveller lied to you")) {
+                TagValueOutput saved = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, helper.getLevel().registryAccess());
+                villager.saveWithoutId(saved);
+                helper.assertTrue(saved.buildResult().toString().contains(liar.getUUID().toString()), "the lie is not saved");
+                step.set(3);
+            }
+            if (step.get() == 3 && villager.distanceToSqr(liar) < 40) {
+                reply.set(dialogue.talk(liar, villager, "A storm, really!"));
+                step.set(reply.get() == null ? 3 : 4);
+            }
+            if (step.get() == 4 && reply.get().isDone()) {
+                boolean trusting = Trust.believes(villager, liar);
+                helper.assertTrue(reply.get().join().contains("false warning") != trusting, "wrong answer: " + reply.get().join());
+                helper.getLevel().getServer().setWeatherParameters(0, 6000, true, true);
+                step.set(5);
+            }
+            helper.assertTrue(step.get() == 5 && Trust.falseAlarms(villager, liar) == 0 && atHome,
+                    "stuck at " + step.get() + ", false alarms " + Trust.falseAlarms(villager, liar));
+            helper.getLevel().getServer().setWeatherParameters(6000, 0, false, false);
         });
     }
 

@@ -181,4 +181,55 @@ class DialogueServiceTest {
         assertEquals("a ckill", DialogueService.cleanReply("a §ckill"));
         assertTrue(DialogueService.cleanReply("word ".repeat(200)).length() <= DialogueService.MAX_REPLY);
     }
+
+    @Test
+    void remarksAreRememberedAndLeaveRoomForQuestions() {
+        List<List<String>> seen = new ArrayList<>();
+        CountDownLatch gate = new CountDownLatch(1);
+        try (DialogueService s = new DialogueService(() -> (instructions, turns) -> {
+            try {
+                gate.await();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            seen.add(List.copyOf(turns));
+            return "Reply.";
+        })) {
+            Persona persona = Persona.of(A, "Finn", "farmer");
+            Outcome outcome = new Outcome("You were fooled.", "Complain.", "Hey!");
+            CompletableFuture<String> remark = s.remark(A, persona, "It is dark.", outcome, soFar -> { });
+            for (int i = 1; i < DialogueService.MAX_REMARKS; i++) {
+                assertNotNull(s.remark(new UUID(9, i), persona, "It is dark.", outcome, soFar -> { }));
+            }
+            assertNull(s.remark(B, persona, "It is dark.", outcome, soFar -> { }));
+            CompletableFuture<String> question = ask(s, B, "hi");
+            assertNotNull(question);
+            gate.countDown();
+            assertEquals("Reply.", remark.join());
+            question.join();
+            ask(s, A, "Sorry").join();
+        }
+        assertEquals(List.of("(It is dark.)\n(You were fooled. Complain.)"), seen.getFirst());
+        assertEquals(3, seen.getLast().size());
+    }
+
+    @Test
+    void looseEndsOfAReplyAreTidied() {
+        assertEquals("You lied to me.", DialogueService.cleanReply("You lied to me, "));
+        assertEquals("Hm", DialogueService.cleanReply("Hm"));
+        assertEquals("Storms pass.", DialogueService.cleanReply("\"Storms pass."));
+        assertEquals("\"Safe\", you say?", DialogueService.cleanReply("\"Safe\", you say?"));
+        assertEquals("No. Never!", DialogueService.cleanReply("No. Never! And"));
+    }
+
+    @Test
+    void unsuitableWordsAreNeverShown() {
+        List<String> shown = new ArrayList<>();
+        try (DialogueService s = new DialogueService(() -> (instructions, turns) -> "You're on crack, mate.")) {
+            assertEquals("Nice try!", s.remark(A, Persona.of(A, "Finn", "farmer"), "It is dark.",
+                    new Outcome("You doubt it.", "Nice try!"), shown::add).join());
+        }
+        assertEquals(List.of(), shown);
+        assertTrue(DialogueService.isSuitable("The wall has a crack, and my grapes are ripe in Essex."));
+    }
 }

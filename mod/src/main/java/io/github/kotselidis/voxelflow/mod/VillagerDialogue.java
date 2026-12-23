@@ -4,6 +4,7 @@ import io.github.kotselidis.voxelflow.GpuRuntime;
 import io.github.kotselidis.voxelflow.dialogue.DialogueModel;
 import io.github.kotselidis.voxelflow.dialogue.DialogueService;
 import io.github.kotselidis.voxelflow.dialogue.JitllmDialogueModel;
+import io.github.kotselidis.voxelflow.dialogue.Outcome;
 import io.github.kotselidis.voxelflow.dialogue.Persona;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
@@ -92,7 +93,7 @@ public final class VillagerDialogue {
         Persona persona = Persona.of(villager.getUUID(), Names.of(villager), trade(villager));
         CompletableFuture<String> reply = service.ask(villager.getUUID(), persona, surroundings(villager), message,
                 action -> CompletableFuture.supplyAsync(
-                        () -> VoxelFlowMod.errands().perform(action, villager, speaker), server::execute),
+                        () -> VoxelFlowMod.errands().perform(action, villager, speaker, message, this::remark), server::execute),
                 soFar -> server.execute(() -> VoxelFlowMod.bubbles().write(villager, soFar)));
         if (reply == null) {
             return null;
@@ -112,6 +113,27 @@ public final class VillagerDialogue {
             }
             return text;
         }, server::execute);
+    }
+
+    /** Has a villager react in its own words. Returns false when it cannot right now. */
+    private boolean remark(Villager villager, Outcome outcome) {
+        Persona persona = Persona.of(villager.getUUID(), Names.of(villager), trade(villager));
+        CompletableFuture<String> remark = service.remark(villager.getUUID(), persona, surroundings(villager), outcome,
+                soFar -> server.execute(() -> VoxelFlowMod.bubbles().write(villager, soFar)));
+        if (remark == null) {
+            return false;
+        }
+        VoxelFlowMod.bubbles().think(villager);
+        remark.whenCompleteAsync((text, error) -> {
+            if (error != null) {
+                VoxelFlowMod.LOGGER.error("No remark from {}", persona.name(), error);
+                VoxelFlowMod.bubbles().hide(villager);
+            } else if (villager.isAlive() && !villager.isRemoved()) {
+                VoxelFlowMod.bubbles().say(villager, text);
+                say(villager, "<" + persona.name() + "> " + text);
+            }
+        }, server::execute);
+        return true;
     }
 
     static void say(LivingEntity source, String line) {

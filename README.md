@@ -29,6 +29,7 @@ Gradle picks Metal on macOS and OpenCL elsewhere. `-Pgpu=cuda`, `opencl` or `met
 ./gradlew :core:movingTargets
 ./gradlew :mod:runDemo -Pmodel=/path/to/model.gguf   # plays the storm scene in the game and logs frame times
 ./gradlew :mod:runDemo -Pscene=film -Pmodel=/path/to/model.gguf   # films the storm scene to mod/build/demo/film; needs ffmpeg
+./gradlew :mod:runDemo -Pscene=story -Pmodel=/path/to/model.gguf  # films a false alarm, the distrust that follows and a real storm
 ./gradlew :mod:runDemo -Pscene=crowd-load             # sends up to 6,000 mobs across a 1024×1024 map
 ./gradlew :dialogue:tryDialogue -Pmodel=/path/to/model.gguf
 ```
@@ -48,6 +49,8 @@ Say it in your own words. Villagers understand these requests:
 | Go home | "Go back to your house" | It walks to its bed, if it has one |
 | Call the village | "Everyone, come here!" | Villagers within 64 blocks walk to you |
 | Raise the alarm | "Zombies! Everyone inside!" | Villagers within 64 blocks run to their beds and stay there for a minute, or until a thunderstorm ends |
+
+Villagers remember false alarms. If no thunderstorm or monster turns up within 30 seconds, those who hid come back to complain, and most will not believe your next warning. A few forgive the first lie, nobody the second. A warning that proves true, or danger they can see, wins their trust back. This is saved with the world, separately for each villager and player.
 
 With operator permissions:
 
@@ -125,9 +128,11 @@ About 4,000 is the most this machine can move at full speed, with some ticks alr
 
 - Only the open-air surface is mapped. Interiors, caves and water are not.
 - Block changes are noticed within a few seconds, on maps up to 256×256 blocks (16 chunks). Larger maps are read once per command.
-- Only the villager you speak to uses the language model. The others react with stock lines.
+- Apart from the villager you speak to, only the first five to react find their own words. The others use stock lines.
+- Whether a villager believes a warning is decided by fixed rules. The language model only puts it into words.
+- Replies are checked against a short list of unsuitable words, which will not catch everything.
 - Unloaded chunks count as blocked.
-- Villagers answer one at a time, and forget conversations when the server stops.
+- Villagers answer one at a time, and forget conversations, though not false alarms, when the server stops.
 - Small models make things up, and may forget or contradict what was said.
 - Requests are sometimes misunderstood, and what a villager says may not quite match what it does.
 - Any player can call or alarm the village with `/talk`.
