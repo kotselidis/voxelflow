@@ -2,7 +2,7 @@
 
 Crowds and conversation for voxel worlds, in Java, running on the GPU through [TornadoVM](https://github.com/beehive-lab/TornadoVM).
 
-**Crowds.** One flow field gives every walkable column its best next step towards the nearest goal, so any number of mobs can share it. They keep their distance from each other and find a new way when blocks change.
+**Crowds.** One flow field gives every walkable column its best next step towards the nearest goal, so any number of mobs can share it. They keep their distance from each other and find a new way when blocks change. Villagers put their own plans on hold while they walk with a crowd, which makes big crowds much cheaper.
 
 **Conversation.** Each villager has its own name and answers in character using a language model on your own machine, through [jitllm](https://github.com/beehive-lab/jitllm). Nothing is sent to a server, and the game never waits for a reply. Ask one to follow you, wait, go home, call the village or raise the alarm, and it does. Calls and alarms spread by word of mouth from villager to villager.
 
@@ -27,6 +27,7 @@ Gradle picks Metal on macOS and OpenCL elsewhere. `-Pgpu=cuda`, `opencl` or `met
 ./gradlew :mod:runGametest
 ./gradlew :core:benchmark
 ./gradlew :mod:runDemo -Pmodel=/path/to/model.gguf   # plays the storm scene in the game and logs frame times
+./gradlew :mod:runDemo -Pscene=crowd-load             # sends up to 6,000 mobs across a 1024×1024 map
 ./gradlew :dialogue:tryDialogue -Pmodel=/path/to/model.gguf
 ```
 
@@ -95,6 +96,17 @@ The storm scene with 50 villagers and Granite 4.0 1B on the same machine, in a s
 | Everyone running home in the storm | 8.2 ms | 9.9 ms | 4.0 ms |
 
 In a run without that limit, a villager talking lowered the frame rate from 787 to 454 frames per second with the same view, so the language model does take GPU time from the game. Slower GPUs will notice it more.
+
+Large crowds crossing a flat 1024×1024 map on the same machine, with a view distance of 32 chunks. The game needs each tick to finish within 50 ms to run at full speed.
+
+| Mobs | Villagers: tick, median | Husks: tick, median | Frames per second |
+|---|---|---|---|
+| 1,000 | 14 ms | 14 ms | 120 or more |
+| 2,000 | 24 ms | 23 ms | 90 to 120 |
+| 4,000 | 46 ms | 44 ms | 94 to 101 |
+| 6,000 | 63 ms | 60 ms | 31 to 77 |
+
+About 4,000 is the most this machine can move at full speed, with some ticks already running over. Steering the crowd takes 4 to 13% of the server's time; most of the rest is Minecraft moving and colliding the mobs.
 
 ## Limitations
 

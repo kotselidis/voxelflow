@@ -33,7 +33,7 @@ loom {
             client()
             name 'Demo'
             source sourceSets.gametest
-            vmArg '-Dvoxelflow.demo=true'
+            vmArg "-Dvoxelflow.scene=${project.findProperty('scene') ?: 'storm'}"
             runDir 'build/demo'
         }
     }

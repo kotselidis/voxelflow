@@ -4,6 +4,7 @@ import io.github.kotselidis.voxelflow.FlowField;
 import io.github.kotselidis.voxelflow.Terrain;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -17,7 +18,8 @@ import java.util.function.Supplier;
 
 /** Mobs walking to a shared destination. All methods run on the server thread. */
 public final class Crowd {
-    private static final double SPEED = 0.65;
+    private static final double VILLAGER_SPEED = 0.65;
+    private static final double SPEED = 1;
     /** Mobs closer than this push each other apart. */
     private static final double PERSONAL_SPACE = 1.1;
     private static final double PUSH = 1.4;
@@ -133,7 +135,8 @@ public final class Crowd {
         }
         mob.getNavigation().stop();
         // The height of the next step is what makes a mob jump up to it.
-        mob.getMoveControl().setWantedPosition(toX, level.getMinY() + map.terrain.height(stepX, stepZ), toZ, SPEED);
+        mob.getMoveControl().setWantedPosition(toX, level.getMinY() + map.terrain.height(stepX, stepZ), toZ,
+                mob instanceof Villager ? VILLAGER_SPEED : SPEED);
         return true;
     }
 

@@ -1,102 +1,29 @@
 package io.github.kotselidis.voxelflow.mod.test;
 
 import io.github.kotselidis.voxelflow.mod.VoxelFlowMod;
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
-import net.minecraft.client.InactivityFpsLimit;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.Screenshot;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.villager.Villager;
-import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.LevelSettings;
-import net.minecraft.world.level.WorldDataConfiguration;
-import net.minecraft.world.level.levelgen.WorldOptions;
-import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.AABB;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Function;
 
 /** Plays the storm scene in a real client, logs frame and tick times, takes screenshots, then quits. */
-public class DemoRun implements ClientModInitializer {
-    private static final Logger LOGGER = LoggerFactory.getLogger("voxelflow-demo");
-    private static final int GIVE_UP_SECONDS = 240;
-
-    private final Minecraft mc = Minecraft.getInstance();
-    private final long[] frames = new long[1 << 20];
-    private volatile int frameCount;
-    private volatile Thread script;
-    private volatile boolean finished;
+public class DemoRun extends ClientScene {
     private BlockPos centre;
 
+    public DemoRun() {
+        super("storm");
+    }
+
     @Override
-    public void onInitializeClient() {
-        if (!Boolean.getBoolean("voxelflow.demo")) {
-            return;
-        }
-        LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
-            if (frameCount < frames.length) {
-                frames[frameCount++] = System.nanoTime();
-            }
-        });
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (script == null && client.gui.overlay() == null && client.gui.screen() != null) {
-                script = Thread.ofPlatform().daemon().name("demo").start(this::run);
-            }
-        });
-        Thread.ofPlatform().daemon().start(() -> {
-            sleep(GIVE_UP_SECONDS);
-            if (!finished) {
-                LOGGER.error("Gave up after {} seconds", GIVE_UP_SECONDS);
-                mc.execute(mc::stop);
-            }
-        });
-    }
-
-    private void run() {
-        try {
-            play();
-        } catch (Throwable e) {
-            LOGGER.error("Demo failed", e);
-        } finally {
-            finished = true;
-            mc.execute(mc::stop);
-        }
-    }
-
-    private void play() {
-        mc.execute(() -> {
-            mc.options.pauseOnLostFocus = false;
-            mc.options.enableVsync().set(false);
-            mc.options.framerateLimit().set(260);
-            // Otherwise the game drops to 30 fps when nobody touches the mouse.
-            mc.options.inactivityFpsLimit().set(InactivityFpsLimit.MINIMIZED);
-            LevelSettings settings = new LevelSettings("Demo", GameType.CREATIVE,
-                    new LevelSettings.DifficultySettings(Difficulty.PEACEFUL, false, false), true,
-                    WorldDataConfiguration.DEFAULT);
-            mc.createWorldOpenFlows().createFreshLevel("demo-" + System.currentTimeMillis(), settings,
-                    new WorldOptions(1, false, false),
-                    registries -> registries.lookupOrThrow(Registries.WORLD_PRESET)
-                            .getOrThrow(WorldPresets.FLAT).value().createWorldDimensions(), mc.gui.screen());
-        });
-        while (mc.player == null || mc.getSingleplayerServer() == null || mc.gui.screen() != null) {
-            sleep(0.2);
-        }
-        sleep(8);
+    void play() {
+        openWorld(Difficulty.PEACEFUL, 12);
         centre = mc.player.blockPosition();
         command("voxelflow demo");
         sleep(2);
@@ -171,10 +98,6 @@ public class DemoRun implements ClientModInitializer {
         });
     }
 
-    private void command(String command) {
-        mc.execute(() -> mc.player.connection.sendCommand(command));
-    }
-
     private void camera() {
         move(centre.getX() + 0.5, centre.getY() + 13, centre.getZ() + 20.5, 180, 36);
     }
@@ -189,50 +112,6 @@ public class DemoRun implements ClientModInitializer {
         Villager v = onServer(server -> villagers(server).stream()
                 .min(Comparator.comparingDouble(o -> o.distanceToSqr(player(server)))).orElseThrow());
         move(v.getX(), v.getY() + 0.5, v.getZ() + 3, 180, 5);
-    }
-
-    private void move(double x, double y, double z, float yaw, float pitch) {
-        onServer(server -> {
-            ServerPlayer player = player(server);
-            player.getAbilities().flying = true;
-            player.onUpdateAbilities();
-            return player.teleportTo((ServerLevel) player.level(), x, y, z, Set.of(), yaw, pitch, true);
-        });
-    }
-
-    private void screenshot(String name) {
-        LOGGER.info("Screenshot: {}", name);
-        mc.execute(() -> Screenshot.grab(mc, false));
-        sleep(1);
-    }
-
-    private void measure(String what, int seconds) {
-        int first = frameCount;
-        long from = System.nanoTime();
-        sleep(seconds);
-        report(what, first, System.nanoTime() - from);
-    }
-
-    private void report(String what, int first, long nanos) {
-        int last = frameCount;
-        double[] ms = new double[Math.max(0, last - first - 1)];
-        for (int i = 0; i < ms.length; i++) {
-            ms[i] = (frames[first + i + 1] - frames[first + i]) / 1e6;
-        }
-        Arrays.sort(ms);
-        double[] ticks = onServer(server -> Arrays.stream(server.getTickTimesNanos()).mapToDouble(n -> n / 1e6).sorted().toArray());
-        if (ms.length == 0) {
-            LOGGER.info("{}: no frames", what);
-            return;
-        }
-        LOGGER.info(String.format("%s: %.0f fps, frame ms p50 %.1f p99 %.1f max %.1f; frames over 16.7 ms: %d of %d;"
-                        + " last 100 ticks ms p50 %.1f p99 %.1f max %.1f", what, ms.length / (nanos / 1e9),
-                at(ms, 0.5), at(ms, 0.99), ms[ms.length - 1], Arrays.stream(ms).filter(m -> m > 16.7).count(), ms.length,
-                at(ticks, 0.5), at(ticks, 0.99), ticks[ticks.length - 1]));
-    }
-
-    private static double at(double[] sorted, double quantile) {
-        return sorted[(int) (quantile * (sorted.length - 1))];
     }
 
     private int near(double blocks) {
@@ -264,20 +143,4 @@ public class DemoRun implements ClientModInitializer {
         return server.overworld().getEntitiesOfClass(Villager.class, new AABB(centre).inflate(80));
     }
 
-    private static ServerPlayer player(MinecraftServer server) {
-        return server.getPlayerList().getPlayers().getFirst();
-    }
-
-    private <T> T onServer(Function<MinecraftServer, T> work) {
-        MinecraftServer server = mc.getSingleplayerServer();
-        return CompletableFuture.supplyAsync(() -> work.apply(server), server::execute).join();
-    }
-
-    private static void sleep(double seconds) {
-        try {
-            Thread.sleep((long) (seconds * 1000));
-        } catch (InterruptedException e) {
-            throw new IllegalStateException(e);
-        }
-    }
 }

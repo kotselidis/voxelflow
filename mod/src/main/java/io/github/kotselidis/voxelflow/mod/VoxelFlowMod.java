@@ -17,6 +17,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.PermissionCheck;
 import net.minecraft.server.permissions.Permissions;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import org.slf4j.Logger;
@@ -36,6 +37,10 @@ public final class VoxelFlowMod implements ModInitializer {
     /** The running server's crowds. */
     public static CrowdManager crowds() {
         return crowds;
+    }
+
+    public static boolean isWalkingWithCrowd(Mob mob) {
+        return crowds != null && crowds.isWalking(mob);
     }
 
     static SpeechBubbles bubbles() {

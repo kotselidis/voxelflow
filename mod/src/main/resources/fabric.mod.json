@@ -9,6 +9,7 @@
   "entrypoints": {
     "main": ["io.github.kotselidis.voxelflow.mod.VoxelFlowMod"]
   },
+  "mixins": ["voxelflow.mixins.json"],
   "depends": {
     "fabricloader": ">=0.20.1",
     "minecraft": "~26.4.1",
