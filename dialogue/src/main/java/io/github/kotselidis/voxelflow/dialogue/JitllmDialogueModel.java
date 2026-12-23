@@ -75,6 +75,15 @@ public final class JitllmDialogueModel implements DialogueModel {
     }
 
     @Override
+    public Action decide(String message) {
+        return ActionPrompt.parse(session.generate(GenerationRequest.builder()
+                .messages(ActionPrompt.messages(message))
+                .maxNewTokens(2)
+                .temperature(0)
+                .build()).text());
+    }
+
+    @Override
     public void close() {
         session.close();
         model.close();

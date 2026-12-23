@@ -6,13 +6,17 @@ import io.github.kotselidis.voxelflow.FlowFieldSolver;
 import io.github.kotselidis.voxelflow.FlowFieldSolvers;
 import io.github.kotselidis.voxelflow.GpuRuntime;
 import io.github.kotselidis.voxelflow.Terrain;
+import io.github.kotselidis.voxelflow.dialogue.Action;
+import io.github.kotselidis.voxelflow.dialogue.DialogueModel;
 import io.github.kotselidis.voxelflow.mod.Crowd;
 import io.github.kotselidis.voxelflow.mod.VillagerDialogue;
 import io.github.kotselidis.voxelflow.mod.VoxelFlowMod;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.Blocks;
 import org.slf4j.LoggerFactory;
@@ -20,6 +24,7 @@ import org.slf4j.LoggerFactory;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class VoxelFlowGameTests {
@@ -59,6 +64,100 @@ public class VoxelFlowGameTests {
             return "Heard " + turns.size();
         });
         answersThenRemembers(helper, dialogue, "Heard 1", "Heard 3");
+    }
+
+    @GameTest(maxTicks = 3000)
+    public void askedToFollowAVillagerFollows(GameTestHelper helper) {
+        floor(helper);
+        obeys(helper, new VillagerDialogue(helper.getLevel().getServer(), () -> always(Action.FOLLOW)));
+    }
+
+    @GameTest(maxTicks = 3000, skyAccess = true)
+    public void aWarningSendsEveryoneHome(GameTestHelper helper) {
+        floor(helper);
+        Villager told = helper.spawn(EntityTypes.VILLAGER, 1, 1, 1);
+        Villager neighbour = helper.spawn(EntityTypes.VILLAGER, 1, 1, 3);
+        BlockPos home = helper.absolutePos(new BlockPos(6, 1, 6));
+        for (Villager v : List.of(told, neighbour)) {
+            v.getBrain().setMemory(MemoryModuleType.HOME, GlobalPos.of(helper.getLevel().dimension(), home));
+        }
+        new VillagerDialogue(helper.getLevel().getServer(), () -> always(Action.SHELTER)).talk(neighbour, told, "Hide!");
+        helper.succeedWhen(() -> {
+            pause();
+            for (Villager v : List.of(told, neighbour)) {
+                helper.assertTrue(v.distanceToSqr(home.getX() + 0.5, home.getY(), home.getZ() + 0.5) < 6, "not home yet");
+            }
+        });
+    }
+
+    /** Run on its own with -Ptests=voxelflow-gametest:*whole_village*, as it calls villagers from other tests too. */
+    @GameTest(maxTicks = 3000, skyAccess = true)
+    public void aCallBringsTheWholeVillage(GameTestHelper helper) {
+        if (System.getProperty("fabric-api.gametest.filter") == null) {
+            helper.succeed();
+            return;
+        }
+        floor(helper);
+        List<Villager> village = List.of(
+                helper.spawn(EntityTypes.VILLAGER, 1, 1, 1),
+                helper.spawn(EntityTypes.VILLAGER, 1, 1, 6),
+                helper.spawn(EntityTypes.VILLAGER, 3, 1, 1));
+        Villager caller = helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 6, 1, 6);
+        new VillagerDialogue(helper.getLevel().getServer(), () -> always(Action.GATHER))
+                .talk(caller, village.getFirst(), "Everyone, come here!");
+        helper.succeedWhen(() -> {
+            pause();
+            for (Villager v : village) {
+                helper.assertTrue(v.distanceToSqr(caller) < 9, "not everyone is here");
+            }
+        });
+    }
+
+    /** Runs only with -Pmodel. */
+    @GameTest(maxTicks = 10000)
+    public void aRealModelUnderstandsFollowMe(GameTestHelper helper) {
+        if (VoxelFlowMod.dialogue() == null) {
+            helper.succeed();
+            return;
+        }
+        floor(helper);
+        obeys(helper, VoxelFlowMod.dialogue());
+    }
+
+    private static void obeys(GameTestHelper helper, VillagerDialogue dialogue) {
+        Villager villager = helper.spawn(EntityTypes.VILLAGER, 1, 1, 1);
+        Villager leader = helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 6, 1, 6);
+        CompletableFuture<String> reply = dialogue.talk(leader, villager, "Follow me");
+        AtomicInteger near = new AtomicInteger();
+        helper.succeedWhen(() -> {
+            pause();
+            helper.assertTrue(reply.isDone(), "no reply yet");
+            boolean close = villager.distanceToSqr(leader) < 12;
+            helper.assertTrue((close ? near.incrementAndGet() : near.getAndSet(0)) > 100, "not staying close");
+            check(helper, reply.join(), null);
+        });
+    }
+
+    private static void floor(GameTestHelper helper) {
+        for (int x = 0; x < 8; x++) {
+            for (int z = 0; z < 8; z++) {
+                helper.setBlock(x, 0, z, Blocks.STONE);
+            }
+        }
+    }
+
+    private static DialogueModel always(Action action) {
+        return new DialogueModel() {
+            @Override
+            public String reply(String instructions, List<String> turns) {
+                return turns.getLast();
+            }
+
+            @Override
+            public Action decide(String message) {
+                return action;
+            }
+        };
     }
 
     /** Runs only with -Pmodel, since it needs a GPU and a model file. */

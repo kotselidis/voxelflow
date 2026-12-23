@@ -1,0 +1,60 @@
+FOLLOW|Let's go on an adventure together, come!
+FOLLOW|I'd like you to come along to the forest
+FOLLOW|Join me, we're leaving
+FOLLOW|Can you follow me to the bridge?
+FOLLOW|Come with me if you want to see a castle
+FOLLOW|Move along with me, quick
+FOLLOW|I'll lead the way, you follow
+FOLLOW|Would you walk me to the gate?
+GATHER|Tell everybody to come over here
+GATHER|People of the village, assemble in front of me!
+GATHER|I have news for everyone, call them all here
+GATHER|Get your friends and neighbours and come to me, all of you
+GATHER|Please gather the villagers around me
+GATHER|Summon everyone to this spot
+GATHER|All villagers, over here!
+GATHER|Could everyone come to me for a moment?
+HOME|Go back to your place and sleep
+HOME|You must be exhausted, go home
+HOME|Why don't you go home and rest
+HOME|Go to your house
+HOME|Run along home now
+HOME|I don't need you any more, go home
+HOME|You ought to be in bed, off you go
+HOME|Return home
+SHELTER|Pillagers are here! Get everyone inside!
+SHELTER|Hide, all of you! The zombies are coming!
+SHELTER|Lightning everywhere, tell everybody to go inside
+SHELTER|Warn everyone, there is danger outside
+SHELTER|Everyone must go home immediately, we are being raided
+SHELTER|The village is on fire, save yourselves, everyone!
+SHELTER|Lock the doors, everybody indoors now!
+SHELTER|A horde is on its way, tell the village to take shelter
+STOP|Hold it right there
+STOP|Quit following me
+STOP|Wait for me here
+STOP|Stop moving
+STOP|Do not come any closer, stay there
+STOP|Please stay put
+STOP|Leave me alone, stop walking after me
+STOP|Freeze!
+NONE|Hi!
+NONE|What is your favourite food?
+NONE|Tell me about this village
+NONE|Do you have any children?
+NONE|I walked all day to get here
+NONE|My home is far away
+NONE|Is the forest dangerous?
+NONE|I saw a zombie yesterday
+NONE|What time do you go to bed?
+NONE|Why do villagers gather at the bell?
+NONE|You look nice today
+NONE|How much for the emerald?
+NONE|I miss my family
+NONE|Have you been to the castle?
+NONE|It rained all night
+NONE|Are you happy?
+NONE|What do you think of raiders?
+NONE|I got lost following the road
+NONE|Goodbye, take care
+NONE|That is a big door

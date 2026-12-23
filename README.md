@@ -4,7 +4,7 @@ Crowds and conversation for voxel worlds, in Java, running on the GPU through [T
 
 **Crowds.** One flow field gives every walkable column its best next step towards the nearest goal, so any number of mobs can share it.
 
-**Conversation.** Villagers answer in character using a language model on your own machine, through [jitllm](https://github.com/beehive-lab/jitllm). Nothing is sent to a server, and the game never waits for a reply.
+**Conversation.** Villagers answer in character using a language model on your own machine, through [jitllm](https://github.com/beehive-lab/jitllm). Nothing is sent to a server, and the game never waits for a reply. Ask one to follow you, wait, go home, call the village or raise the alarm, and it does.
 
 - `core`: the flow-field solvers. No Minecraft dependency.
 - `dialogue`: villager personas, memory and the language model. No Minecraft dependency.
@@ -16,7 +16,7 @@ Distances are integers with a single correct answer, so the CPU and GPU solvers 
 
 - JDK 25
 - For the GPU: a driver for Metal, CUDA or OpenCL. TornadoVM itself comes from Maven Central.
-- For dialogue: a GPU and a GGUF chat model. Llama 3.2 1B Instruct and Qwen 3.5 0.8B (both Q8_0) have been tried.
+- For dialogue: a GPU and a GGUF chat model. Granite 4.0 1B (Q8_0) is recommended; see [Performance](#performance).
 
 Gradle picks Metal on macOS and OpenCL elsewhere. `-Pgpu=cuda`, `opencl` or `metal` chooses one, and `-Pgpu=none` uses the CPU only.
 
@@ -34,6 +34,16 @@ Gradle picks Metal on macOS and OpenCL elsewhere. `-Pgpu=cuda`, `opencl` or `met
 `./gradlew :mod:runClient -Pmodel=/path/to/model.gguf` starts a development client.
 
 - `/talk <message>` speaks to the nearest villager within 6 blocks; everyone within 16 blocks hears the answer
+
+Say it in your own words. Villagers understand these requests:
+
+| Request | For example | What happens |
+|---|---|---|
+| Follow | "Come with me" | The villager follows you |
+| Wait | "Stay here" | It stands still for 30 seconds |
+| Go home | "Go back to your house" | It walks to its bed, if it has one |
+| Call the village | "Everyone, come here!" | Villagers within 64 blocks walk to you |
+| Raise the alarm | "Zombies! Everyone inside!" | Villagers within 64 blocks run to their beds |
 
 With operator permissions:
 
@@ -61,7 +71,14 @@ Median time for a complete flow field, including transfers, on an Apple M4 Pro (
 
 Long mazes are a poor fit for the GPU: only a few cells can make progress at a time.
 
-Villager replies took 0.2 to 0.55 seconds on the same machine with the two models above, outside the game.
+Requests understood correctly, on 60 phrases that were not used while writing the prompt. A false alarm is ordinary chat mistaken for a request.
+
+| Model (Q8_0) | Correct | False alarms | Time to decide |
+|---|---|---|---|
+| Granite 4.0 1B | 56 of 60 (93%) | 1 of 20 | 0.4 s |
+| Qwen 3.5 0.8B | 44 of 60 (73%) | 1 of 20 | 0.14 s |
+
+With Granite, deciding and answering together took about 0.8 to 1.1 seconds on the same machine, outside the game. Measure another model with `./gradlew :dialogue:evaluateActions -Pmodel=/path/to/model.gguf`.
 
 ## Limitations
 
@@ -70,4 +87,5 @@ Villager replies took 0.2 to 0.55 seconds on the same machine with the two model
 - Unloaded chunks count as blocked.
 - Villagers answer one at a time, and forget conversations when the server stops.
 - Small models make things up, and may forget or contradict what was said.
-- What villagers say does not change what they do.
+- Requests are sometimes misunderstood, and what a villager says may not quite match what it does.
+- Any player can call or alarm the village with `/talk`.

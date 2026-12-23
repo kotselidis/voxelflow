@@ -23,3 +23,11 @@ tasks.register('tryDialogue', JavaExec) {
     jvmArgs rootProject.tornadoArgs
     args project.findProperty('model') ?: ''
 }
+
+tasks.register('evaluateActions', JavaExec) {
+    description = 'Measures how often the model picks the right action: ./gradlew :dialogue:evaluateActions -Pmodel=<file.gguf>'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.kotselidis.voxelflow.dialogue.ActionEvaluation'
+    jvmArgs rootProject.tornadoArgs
+    args project.findProperty('model') ?: '', project.findProperty('phrases') ?: 'heldout'
+}

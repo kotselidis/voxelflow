@@ -1,0 +1,90 @@
+FOLLOW|Follow me
+FOLLOW|Come with me, I'll show you something
+FOLLOW|Walk with me for a bit
+FOLLOW|I need you by my side, let's go
+FOLLOW|come along friend
+GATHER|Everyone, come here!
+GATHER|Call the whole village over to me
+GATHER|Get everybody together right here
+GATHER|Tell the others to meet me here
+GATHER|I want all of you to gather around me
+HOME|Go home
+HOME|You should head back to your house
+HOME|Go to bed, you look tired
+HOME|Get yourself home now
+HOME|Return to your house please
+SHELTER|A storm is coming, everyone get inside!
+SHELTER|Zombies are attacking! Tell everyone to hide!
+SHELTER|Warn the village, everybody must take cover
+SHELTER|All of you, run to your houses!
+SHELTER|Danger! Get the whole village indoors
+STOP|Stop
+STOP|Stop following me
+STOP|Wait here
+STOP|Stay where you are
+STOP|You can stop walking now
+NONE|Hello there
+NONE|What do you do for a living?
+NONE|What's your name?
+NONE|How is the harvest this year?
+NONE|Did you hear about the storm last week?
+NONE|I am going home soon
+NONE|Is your house far from here?
+NONE|Do you like living here?
+NONE|Nice weather today
+NONE|Where does everyone gather in the evening?
+NONE|Thank you, goodbye
+NONE|I followed a river to get here
+NONE|Tell me a story
+NONE|Have you ever seen a zombie?
+NONE|What are you selling?
+FOLLOW|Hey, tag along with me
+FOLLOW|Could you accompany me to the river?
+FOLLOW|Keep close behind me
+FOLLOW|This way, come on, after me
+FOLLOW|Please come with me to the mine
+FOLLOW|I want you to follow me
+GATHER|Bring all the villagers to me
+GATHER|Village meeting, right here, right now! Fetch everyone
+GATHER|Everybody gather round!
+GATHER|Can you ask all your neighbours to come to where I am standing?
+GATHER|Round up the whole town and bring them here
+GATHER|I need everyone at my position
+HOME|It's late, go back home
+HOME|You can go home now, thanks
+HOME|Off to your house with you
+HOME|Please go to your own home and rest
+HOME|Time for you to go to bed
+HOME|Head home, I'll manage alone
+SHELTER|Raiders! Everyone hide in your houses!
+SHELTER|There's a creeper in town, get everybody to safety
+SHELTER|Thunder is coming, tell the whole village to go indoors
+SHELTER|Everyone inside, quickly, it's not safe out here!
+SHELTER|Sound the alarm, all villagers must take shelter
+SHELTER|Monsters are coming, all of you run and hide!
+STOP|Don't follow me any more
+STOP|Halt!
+STOP|Stand still
+STOP|That's enough, stop
+STOP|Stay here, don't move
+STOP|You may stop now
+NONE|Good morning!
+NONE|How are you today?
+NONE|Why is your nose so big?
+NONE|What's the best thing you've ever built?
+NONE|I just came home from a long trip
+NONE|Do you follow any religion?
+NONE|Was the village meeting any good?
+NONE|My friend lives in the next village
+NONE|What happens when a storm hits the village?
+NONE|Are there monsters around here at night?
+NONE|I like your hat
+NONE|Can I buy some bread?
+NONE|Who lives in that big house?
+NONE|The bus stop is a funny idea
+NONE|How long have you lived here?
+NONE|What should I bring to a village party?
+NONE|You are very funny
+NONE|Do you want to hear a joke?
+NONE|I am scared of the dark
+NONE|See you tomorrow

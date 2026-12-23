@@ -19,7 +19,7 @@ def jvmFlags = { files ->
     ['--module-path', files.join(File.pathSeparator),
      '--add-modules', 'ALL-MODULE-PATH,jdk.incubator.vector',
      '--enable-native-access=ALL-UNNAMED,tornado.runtime',
-     '-Dtornado.device.memory=4GB']
+     "-Dtornado.device.memory=${findProperty('gpuMemory') ?: '4GB'}"]
 }
 ext.tornadoJars = configurations.tornado.files
 ext.tornadoArgs = tornadoJars ? jvmFlags(tornadoJars) : []

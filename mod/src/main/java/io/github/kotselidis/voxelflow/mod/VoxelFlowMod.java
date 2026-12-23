@@ -29,11 +29,16 @@ public final class VoxelFlowMod implements ModInitializer {
     private static final int DEFAULT_CHUNKS = 16;
 
     private static CrowdManager crowds;
+    private static Errands errands;
     private static VillagerDialogue dialogue;
 
     /** The running server's crowds. */
     public static CrowdManager crowds() {
         return crowds;
+    }
+
+    static Errands errands() {
+        return errands;
     }
 
     /** The running server's villager dialogue, or null when it is off. */
@@ -46,6 +51,7 @@ public final class VoxelFlowMod implements ModInitializer {
         LOGGER.info("GPU flow fields {}", GpuRuntime.isAvailable() ? "available" : "unavailable, using the CPU");
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             crowds = new CrowdManager();
+            errands = new Errands(crowds);
             dialogue = VillagerDialogue.start(server);
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
@@ -54,7 +60,10 @@ public final class VoxelFlowMod implements ModInitializer {
                 dialogue.close();
             }
         });
-        ServerTickEvents.END_LEVEL_TICK.register(level -> crowds.tick(level));
+        ServerTickEvents.END_LEVEL_TICK.register(level -> {
+            crowds.tick(level);
+            errands.tick(level);
+        });
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> {
             dispatcher.register(Commands.literal("talk")
                     .then(Commands.argument("message", StringArgument.greedyString())
@@ -82,6 +91,7 @@ public final class VoxelFlowMod implements ModInitializer {
             return 0;
         }
         crowds.stop(level);
+        villagers.forEach(errands::cancel);
         if (crowds.gather(level, goal, size, villagers) == null) {
             source.sendFailure(Component.literal("Stand on open, dry ground"));
             return 0;
@@ -115,6 +125,7 @@ public final class VoxelFlowMod implements ModInitializer {
 
     private static int stop(CommandSourceStack source) {
         crowds.stop(source.getLevel());
+        errands.stop(source.getLevel());
         source.sendSuccess(() -> Component.literal("Stopped"), true);
         return 1;
     }

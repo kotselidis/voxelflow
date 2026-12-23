@@ -2,6 +2,7 @@ package io.github.kotselidis.voxelflow.dialogue;
 
 import java.nio.file.Path;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 /** Prints a short conversation with two villagers and how long each reply took. */
 public final class SampleConversation {
@@ -29,7 +30,8 @@ public final class SampleConversation {
                 System.out.printf("%n%s, %s, %s%n", persona.name(), persona.trade(), persona.temperament());
                 for (String line : LINES) {
                     long asked = System.nanoTime();
-                    String reply = service.ask(villager, persona, "It is dusk and raining.", line).join();
+                    String reply = service.ask(villager, persona, "It is dusk and raining.", line,
+                            action -> CompletableFuture.completedFuture(Outcome.JUST_TALK)).join();
                     System.out.printf("> %s%n  %s [%d ms]%n", line, reply, (System.nanoTime() - asked) / 1_000_000);
                 }
             }

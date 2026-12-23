@@ -12,6 +12,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Function;
 
 /**
  * Answers one line at a time on its own thread, sharing a single model between all villagers.
@@ -55,26 +56,45 @@ public final class DialogueService implements AutoCloseable {
     }
 
     /**
+     * Decides what the player wants, lets the game act on it, then answers accordingly.
+     *
      * @param surroundings what the villager can notice, as a sentence
+     * @param act carries out the action; called on the dialogue thread
      * @return the reply, or null when the villager or the queue is busy
      */
-    public CompletableFuture<String> ask(UUID villager, Persona persona, String surroundings, String message) {
+    public CompletableFuture<String> ask(UUID villager, Persona persona, String surroundings, String message,
+                                         Function<Action, CompletableFuture<Outcome>> act) {
         if (closed || busy.size() >= MAX_WAITING || !busy.add(villager)) {
             return null;
         }
-        String line = "(" + surroundings + ") The traveller says: " + clean(message, MAX_MESSAGE);
-        return model.thenApplyAsync(m -> {
-            List<String> turns = new ArrayList<>(memories.getOrDefault(villager, List.of()));
-            turns.add(line);
-            String reply = cleanReply(m.reply(persona.instructions(), turns));
-            if (reply.isEmpty()) {
-                reply = "Hmm.";
-            }
-            turns.add(reply);
-            memories.put(villager, turns.size() > REMEMBERED_TURNS
-                    ? new ArrayList<>(turns.subList(turns.size() - REMEMBERED_TURNS, turns.size())) : turns);
-            return reply;
-        }, executor).whenComplete((reply, error) -> busy.remove(villager));
+        String said = clean(message, MAX_MESSAGE);
+        return model.thenApplyAsync(m -> m.decide(said), executor)
+                .thenCompose(act)
+                .thenApplyAsync(outcome -> reply(villager, persona, surroundings, said, outcome), executor)
+                .whenComplete((reply, error) -> busy.remove(villager));
+    }
+
+    private String reply(UUID villager, Persona persona, String surroundings, String said, Outcome outcome) {
+        String line = "(" + surroundings + ") The traveller says: \"" + said + "\"";
+        if (!outcome.situation().isEmpty()) {
+            line += "\n(" + outcome.situation() + " Say so in your own words.)";
+        }
+        List<String> turns = new ArrayList<>(memories.getOrDefault(villager, List.of()));
+        turns.add(line);
+        String reply = withoutName(cleanReply(model.join().reply(persona.instructions(), turns)), persona.name());
+        if (reply.isEmpty()) {
+            reply = outcome.line();
+        }
+        turns.add(reply);
+        memories.put(villager, turns.size() > REMEMBERED_TURNS
+                ? new ArrayList<>(turns.subList(turns.size() - REMEMBERED_TURNS, turns.size())) : turns);
+        return reply;
+    }
+
+    /** Models sometimes write a script: {@code Finn: "Hello"} or {@code Finn says, "Hello"}. */
+    static String withoutName(String reply, String name) {
+        String s = reply.replaceFirst("^" + name + "( says)?[:,]\\s*", "");
+        return s.equals(reply) ? reply : s.replaceAll("^\"|\"$", "").strip();
     }
 
     /** One plain line; a reply that ran out of room ends at its last complete sentence. */

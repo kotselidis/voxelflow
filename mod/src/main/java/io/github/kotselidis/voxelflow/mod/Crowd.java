@@ -36,6 +36,10 @@ public final class Crowd {
         return mobs.contains(mob);
     }
 
+    void release(Mob mob) {
+        mobs.remove(mob);
+    }
+
     ServerLevel level() {
         return level;
     }

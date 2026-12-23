@@ -24,7 +24,8 @@ class DialogueServiceTest {
     private static final UUID B = new UUID(2, 2);
 
     private static CompletableFuture<String> ask(DialogueService s, UUID id, String message) {
-        return s.ask(id, Persona.of(id, "farmer"), "It is daytime.", message);
+        return s.ask(id, Persona.of(id, "farmer"), "It is daytime.", message,
+                action -> CompletableFuture.completedFuture(Outcome.JUST_TALK));
     }
 
     @Test
@@ -88,6 +89,54 @@ class DialogueServiceTest {
         })) {
             assertThrows(CompletionException.class, () -> ask(s, A, "hi").join());
             assertEquals("Fine, 1", ask(s, A, "hi").join());
+        }
+    }
+
+    @Test
+    void theReplyKnowsWhatTheGameDid() {
+        List<String> seen = new ArrayList<>();
+        DialogueModel model = new DialogueModel() {
+            @Override
+            public String reply(String instructions, List<String> turns) {
+                seen.add(turns.getLast());
+                return "Yes.";
+            }
+
+            @Override
+            public Action decide(String message) {
+                return message.equals("Follow me") ? Action.FOLLOW : Action.NONE;
+            }
+        };
+        try (DialogueService s = new DialogueService(() -> model)) {
+            s.ask(A, Persona.of(A, "farmer"), "It is dark.", "Follow me",
+                    action -> CompletableFuture.completedFuture(new Outcome("Now: " + action + ".", "Coming."))).join();
+        }
+        assertEquals("(It is dark.) The traveller says: \"Follow me\"\n(Now: FOLLOW. Say so in your own words.)",
+                seen.getFirst());
+    }
+
+    @Test
+    void aReplyWithoutWordsFallsBackToAPlainLine() {
+        try (DialogueService s = new DialogueService(() -> (instructions, turns) -> "*nods*")) {
+            assertEquals("Coming.", s.ask(A, Persona.of(A, "farmer"), "It is dark.", "Follow me",
+                    action -> CompletableFuture.completedFuture(new Outcome("You follow.", "Coming."))).join());
+            assertEquals("Hmm.", ask(s, A, "hi").join());
+        }
+    }
+
+    @Test
+    void scriptStyleNamesAreRemoved() {
+        assertEquals("Hello there.", DialogueService.withoutName("Finn: \"Hello there.\"", "Finn"));
+        assertEquals("Come!", DialogueService.withoutName("Finn says, \"Come!\"", "Finn"));
+        assertEquals("Finn is my name.", DialogueService.withoutName("Finn is my name.", "Finn"));
+    }
+
+    @Test
+    void onlyASingleKnownLetterIsAnAction() {
+        assertEquals(Action.FOLLOW, ActionPrompt.parse("B"));
+        assertEquals(Action.STOP, ActionPrompt.parse(" F)"));
+        for (String odd : List.of("", "Be", "G", "b", "?", "1")) {
+            assertEquals(Action.NONE, ActionPrompt.parse(odd));
         }
     }
 

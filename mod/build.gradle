@@ -26,6 +26,7 @@ loom {
             name 'Game tests'
             source sourceSets.gametest
             vmArg '-Dfabric-api.gametest'
+            if (project.hasProperty('tests')) vmArg "-Dfabric-api.gametest.filter=${project.property('tests')}"
             runDir 'build/gametest'
         }
     }

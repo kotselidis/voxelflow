@@ -35,6 +35,7 @@ public final class CrowdManager {
             return null;
         }
         terrain.addGoal(gx, gz);
+        mobs.forEach(this::release);
         Crowd crowd = new Crowd(level, originX, originZ, mobs,
                 CompletableFuture.supplyAsync(() -> solve(terrain), executor));
         crowds.add(crowd);
@@ -43,6 +44,10 @@ public final class CrowdManager {
 
     boolean isWalking(Mob mob) {
         return crowds.stream().anyMatch(crowd -> crowd.contains(mob));
+    }
+
+    void release(Mob mob) {
+        crowds.forEach(crowd -> crowd.release(mob));
     }
 
     public void stop(ServerLevel level) {
