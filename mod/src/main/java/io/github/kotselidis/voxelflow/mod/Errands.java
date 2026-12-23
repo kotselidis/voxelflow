@@ -13,6 +13,7 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.AABB;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -104,6 +105,8 @@ final class Errands {
         private final long until;
         private final Set<Villager> believers = new LinkedHashSet<>();
         private final Set<Villager> doubters = new LinkedHashSet<>();
+        /** Null until known. */
+        private Boolean wasTrue;
 
         Alarm(Villager told, LivingEntity speaker, String message, Voice voice, long until) {
             this.told = told;
@@ -112,6 +115,14 @@ final class Errands {
             this.warning = Trust.warning(speaker, Warning.Topic.of(message));
             this.voice = voice;
             this.until = until;
+        }
+
+        /** Everybody the word has reached. */
+        Set<Villager> heard() {
+            Set<Villager> all = new LinkedHashSet<>(believers);
+            all.addAll(doubters);
+            all.add(told);
+            return all;
         }
     }
 
@@ -194,7 +205,13 @@ final class Errands {
         Speakers speakers = new Speakers(voice);
         spread(villager, village, v -> {
             String warning = "A neighbour passes on a warning from the traveller: \"" + message + "\" ";
-            if (danger || trust.believes(v, heard)) {
+            boolean proven = Boolean.TRUE.equals(alarm.wasTrue);
+            boolean believes = danger || proven || trust.believes(v, heard);
+            if (alarm.wasTrue != null) {
+                // The word reached this one after the matter was settled.
+                trust.remember(v, alarm.warning, alarm.wasTrue);
+            }
+            if (believes) {
                 alarm.believers.add(v);
                 boolean home = goHome(v, true);
                 return v == villager ? "" : speakers.speak(v, new Outcome(warning
@@ -214,10 +231,10 @@ final class Errands {
                 "Refuse in one short sentence, and remind the traveller of the lie.", "You fooled us once already.");
     }
 
-    /** A second warning while the first is still open does not buy a liar more time. */
+    /** Repeating a warning that is still open does not buy a liar more time. */
     private Alarm alarm(Villager told, LivingEntity speaker, String message, Voice voice) {
         for (Alarm a : alarms) {
-            if (a.speaker == speaker && a.told.level() == told.level()) {
+            if (a.speaker == speaker && a.told.level() == told.level() && a.warning.topic() == Warning.Topic.of(message)) {
                 return a;
             }
         }
@@ -228,14 +245,28 @@ final class Errands {
 
     /** Whether there is anything to hide from. */
     private static boolean isDangerous(Villager villager) {
-        return villager.level().isThundering() || !villager.level().getEntitiesOfClass(Monster.class,
-                villager.getBoundingBox().inflate(DANGER_RADIUS), Monster::isAlive).isEmpty();
+        return isHere(Warning.Topic.OTHER, Set.of(villager));
+    }
+
+    /** Whether the danger warned of is near any of {@code villagers}. A warning that names none is true if there is any. */
+    private static boolean isHere(Warning.Topic danger, Set<Villager> villagers) {
+        Villager first = villagers.iterator().next();
+        if (danger != Warning.Topic.MONSTER && first.level().isThundering()) {
+            return true;
+        }
+        if (danger == Warning.Topic.STORM) {
+            return false;
+        }
+        List<AABB> near = villagers.stream().filter(v -> v.isAlive() && !v.isRemoved())
+                .map(v -> v.getBoundingBox().inflate(DANGER_RADIUS)).toList();
+        return near.stream().reduce(AABB::minmax).filter(all -> !first.level().getEntitiesOfClass(Monster.class, all,
+                m -> m.isAlive() && near.stream().anyMatch(m.getBoundingBox()::intersects)).isEmpty()).isPresent();
     }
 
     /** Returns false once the village knows whether the warning was true. */
     private boolean judge(Alarm alarm) {
         long now = alarm.told.level().getGameTime();
-        if (now % 20 == 0 && isDangerous(alarm.told)) {
+        if (now % 20 == 0 && isHere(alarm.warning.topic(), alarm.heard())) {
             provenRight(alarm);
             return false;
         }
@@ -247,6 +278,7 @@ final class Errands {
     }
 
     private void remember(Alarm alarm, boolean wasTrue) {
+        alarm.wasTrue = wasTrue;
         for (Set<Villager> heard : List.of(alarm.believers, alarm.doubters)) {
             heard.stream().filter(v -> v.isAlive() && !v.isRemoved())
                     .forEach(v -> trust.remember(v, alarm.warning, wasTrue));
@@ -267,6 +299,10 @@ final class Errands {
 
     private void provenWrong(Alarm alarm) {
         remember(alarm, false);
+        if (isHere(Warning.Topic.OTHER, alarm.heard())) {
+            // Something else is out there, so nobody comes out to complain.
+            return;
+        }
         // Whoever has found something else to do by now lets it go.
         alarm.believers.removeIf(v -> !errands.containsKey(v) || !errands.get(v).hide);
         Speakers speakers = new Speakers(alarm.voice);

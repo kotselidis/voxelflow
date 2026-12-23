@@ -252,6 +252,65 @@ public class VoxelFlowGameTests {
         });
     }
 
+    /** Run on its own with -Ptests=voxelflow-gametest:*prove*, as the husk would frighten villagers in other tests. */
+    @GameTest(maxTicks = 6000, skyAccess = true)
+    public void monstersProveOnlyWarningsOfMonsters(GameTestHelper helper) {
+        if (System.getProperty("fabric-api.gametest.filter") == null) {
+            helper.succeed();
+            return;
+        }
+        floor(helper);
+        List<Villager> village = List.of(helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 1, 1, 1),
+                helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 3, 1, 1),
+                helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 5, 1, 1));
+        Villager speaker = helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 1, 1, 3);
+        village.getFirst().getBrain().setMemory(MemoryModuleType.HOME, GlobalPos.of(helper.getLevel().dimension(),
+                helper.absolutePos(new BlockPos(6, 1, 6))));
+        helper.spawnWithNoFreeWill(EntityTypes.HUSK, 6, 1, 3);
+        helper.getLevel().getServer().setWeatherParameters(6000, 0, false, false);
+        VillagerDialogue dialogue = new VillagerDialogue(helper.getLevel().getServer(), () -> always(Action.SHELTER));
+        AtomicInteger said = new AtomicInteger();
+        helper.succeedWhen(() -> {
+            pause();
+            // Newer news replaces what is still going round, so the first gets time to reach everyone.
+            if (said.get() < 2 && !helper.getLevel().isRaining() && helper.getTick() > 300 * said.get() + 100
+                    && dialogue.talk(speaker, village.getFirst(), said.get() == 0 ? "A storm!" : "Zombies!") != null) {
+                said.incrementAndGet();
+            }
+            for (Villager v : village) {
+                List<String> known = Trust.experiences(v).stream().map(e -> e.warning().topic() + " " + e.wasTrue()).sorted().toList();
+                helper.assertTrue(known.equals(List.of("MONSTER true", "STORM false")), "learned " + known);
+            }
+        });
+    }
+
+    /** Run on its own with -Ptests=voxelflow-gametest:*neighbour*, as others would hear the warning. */
+    @GameTest(maxTicks = 6000, skyAccess = true)
+    public void monstersNearANeighbourCount(GameTestHelper helper) {
+        if (System.getProperty("fabric-api.gametest.filter") == null) {
+            helper.succeed();
+            return;
+        }
+        floor(helper);
+        Villager told = helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 1, 1, 1);
+        Villager neighbour = helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 9, 1, 1);
+        Villager speaker = helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 1, 1, 3);
+        // Out of sight of the villager who was told, but not of its neighbour.
+        helper.spawnWithNoFreeWill(EntityTypes.HUSK, 38, 1, 1);
+        told.getBrain().setMemory(MemoryModuleType.HOME, GlobalPos.of(helper.getLevel().dimension(),
+                helper.absolutePos(new BlockPos(6, 1, 6))));
+        VillagerDialogue dialogue = new VillagerDialogue(helper.getLevel().getServer(), () -> always(Action.SHELTER));
+        CompletableFuture<String> reply = dialogue.talk(speaker, told, "Zombies!");
+        helper.succeedWhen(() -> {
+            pause();
+            helper.assertTrue(reply.isDone(), "no reply yet");
+            for (Villager v : List.of(told, neighbour)) {
+                List<Boolean> known = Trust.experiences(v).stream().map(e -> e.wasTrue()).toList();
+                helper.assertTrue(known.equals(List.of(true)), "learned " + known);
+            }
+        });
+    }
+
     @GameTest(maxTicks = 6000)
     public void villagersLearnWhatSomebodyLiesAbout(GameTestHelper helper) {
         if (!GpuRuntime.isAvailable()) {

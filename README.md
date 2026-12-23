@@ -33,7 +33,7 @@ Gradle picks Metal on macOS and OpenCL elsewhere. `-Pgpu=cuda`, `opencl` or `met
 ./gradlew :trust:evaluateTrust
 ./gradlew :mod:runDemo -Pmodel=/path/to/model.gguf   # plays the storm scene in the game and logs frame times
 ./gradlew :mod:runDemo -Pscene=film -Pmodel=/path/to/model.gguf   # films the storm scene to mod/build/demo/film; needs ffmpeg
-./gradlew :mod:runDemo -Pscene=story -Pmodel=/path/to/model.gguf  # films a false alarm, the distrust that follows and a real storm
+./gradlew :mod:runDemo -Pscene=story -Pmodel=/path/to/model.gguf  # films false alarms, a real storm, and what the village learns from them
 ./gradlew :mod:runDemo -Pscene=crowd-load             # sends up to 6,000 mobs across a 1024×1024 map
 ./gradlew :dialogue:tryDialogue -Pmodel=/path/to/model.gguf
 ```
@@ -54,7 +54,7 @@ Say it in your own words. Villagers understand these requests:
 | Call the village | "Everyone, come here!" | Villagers within 64 blocks walk to you |
 | Raise the alarm | "Zombies! Everyone inside!" | Villagers within 64 blocks run to their beds and stay there for a minute, or until a thunderstorm ends |
 
-Villagers remember how your warnings turn out. If no thunderstorm or monster turns up within 30 seconds, those who hid come back to complain, and most will not believe the same warning again. A few forgive the first lie. Each villager learns from its last 16 warnings: who gave them, whether they were about a storm or monsters, and whether it was raining or dark. One lie about a storm makes most of them doubt you about monsters too, but if your monster warnings keep proving true, they learn to believe those and still ignore the storms. Being right wins trust back, though after several lies it takes more than once. Somebody who has never lied to a villager is always believed, and so is danger it can see. The warnings are saved with the world, separately for each villager.
+Villagers remember how your warnings turn out. If the storm or the monsters you warned of do not turn up within 30 seconds, those who hid come back to complain, and most will not believe the same warning again. A few forgive the first lie. Each villager learns from its last 16 warnings: who gave them, whether they were about a storm or monsters, and whether it was raining or dark. One lie about a storm makes most of them doubt you about monsters too, but if your monster warnings keep proving true, they learn to believe those and still ignore the storms. Being right wins trust back, though after several lies it takes more than once. Somebody who has never lied to a villager is always believed, and so is danger it can see. The warnings are saved with the world, separately for each villager.
 
 Without a GPU, simple rules decide instead: most villagers are fooled once, a few twice, and one true warning restores their trust.
 

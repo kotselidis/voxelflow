@@ -89,7 +89,8 @@ public final class Trust implements AutoCloseable {
         return Warning.Topic.OTHER;
     }
 
-    static List<Experience> experiences(Villager villager) {
+    /** The warnings this villager has lived through, oldest first. */
+    public static List<Experience> experiences(Villager villager) {
         List<Experience> known = villager.getAttached(EXPERIENCES);
         return known == null ? List.of() : known;
     }
