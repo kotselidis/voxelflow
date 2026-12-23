@@ -33,7 +33,7 @@ public final class GpuFlowFieldSolver implements FlowFieldSolver {
 
     public GpuFlowFieldSolver(int width, int depth) {
         new Terrain(width, depth); // validates the size
-        startRuntime();
+        GpuRuntime.start();
         this.width = width;
         this.depth = depth;
         int total = width * depth;
@@ -74,21 +74,6 @@ public final class GpuFlowFieldSolver implements FlowFieldSolver {
 
         plan = new TornadoExecutionPlan(seed, relax.snapshot(), steer);
         plan.withGridScheduler(grid);
-    }
-
-    /**
-     * TornadoVM finds its drivers through the thread's context class loader, which inside a game
-     * may be one that cannot see them.
-     */
-    private static void startRuntime() {
-        Thread thread = Thread.currentThread();
-        ClassLoader previous = thread.getContextClassLoader();
-        thread.setContextClassLoader(TornadoExecutionPlan.class.getClassLoader());
-        try {
-            TornadoExecutionPlan.getDefaultDevice();
-        } finally {
-            thread.setContextClassLoader(previous);
-        }
     }
 
     private WorkerGrid tiled() {

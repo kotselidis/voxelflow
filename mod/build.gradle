@@ -17,8 +17,9 @@ loom {
     runs {
         configureEach {
             vmArgs rootProject.tornadoArgs
+            if (project.hasProperty('model')) vmArg "-Dvoxelflow.model=${project.property('model')}"
             // Fabric hides everything outside the game and its mods unless told otherwise.
-            if (rootProject.tornadoApi) vmArg "-Dfabric.systemLibraries=${rootProject.tornadoApi}"
+            if (rootProject.tornadoJars) vmArg "-Dfabric.systemLibraries=${rootProject.tornadoJars.join(File.pathSeparator)}"
         }
         gametest {
             server()
@@ -36,6 +37,9 @@ dependencies {
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
     implementation project(':core')
     include project(':core')
+    implementation project(':dialogue')
+    include project(':dialogue')
+    include "io.github.beehive-lab:jitllm:${jitllm_version}"
 }
 
 tasks.withType(JavaCompile).configureEach { options.release = 25 }

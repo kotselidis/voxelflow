@@ -41,6 +41,10 @@ public final class CrowdManager {
         return crowd;
     }
 
+    boolean isWalking(Mob mob) {
+        return crowds.stream().anyMatch(crowd -> crowd.contains(mob));
+    }
+
     public void stop(ServerLevel level) {
         crowds.removeIf(crowd -> crowd.level() == level);
     }

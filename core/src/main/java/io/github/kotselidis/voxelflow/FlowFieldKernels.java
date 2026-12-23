@@ -59,15 +59,17 @@ final class FlowFieldKernels {
         int z = ctx.globalIdy;
         int[] localLinks = ctx.allocateIntLocalArray(AREA);
         int[] localDist = ctx.allocateIntLocalArray(AREA);
-        int[] flags = ctx.allocateIntLocalArray(2);
-        if (x < width && z < depth) {
+        int[] flags = ctx.allocateIntLocalArray(1);
+        int tx = ctx.groupIdx;
+        int tz = ctx.groupIdy;
+        // Maps are whole tiles, so this bounds check holds for all of a group or none of it,
+        // which the barriers below rely on.
+        if (tx * TILE < width && tz * TILE < depth) {
             int lx = ctx.localIdx;
             int lz = ctx.localIdy;
             int lid = lz * TILE + lx;
             int tilesX = width / TILE;
             int tilesZ = depth / TILE;
-            int tx = x / TILE;
-            int tz = z / TILE;
             int pass = base.get(0) + task;
 
             // One work-item decides for the whole group, since other groups update the stamps concurrently.
@@ -81,7 +83,6 @@ final class FlowFieldKernels {
                     }
                 }
                 flags[0] = newest >= pass - 1 ? 1 : 0;
-                flags[1] = 0;
             }
             ctx.localBarrier();
 

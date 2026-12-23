@@ -9,13 +9,8 @@ public final class FlowFieldSolvers {
     }
 
     public static FlowFieldSolver create(int width, int depth) {
-        return (long) width * depth >= GPU_THRESHOLD && gpuAvailable()
+        return (long) width * depth >= GPU_THRESHOLD && GpuRuntime.isAvailable()
                 ? new GpuFlowFieldSolver(width, depth)
                 : new CpuFlowFieldSolver();
-    }
-
-    /** True when the JVM was started with a TornadoVM SDK on its module path. */
-    public static boolean gpuAvailable() {
-        return ModuleLayer.boot().findModule("tornado.runtime").isPresent();
     }
 }

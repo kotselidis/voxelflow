@@ -1,0 +1,108 @@
+package io.github.kotselidis.voxelflow.dialogue;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Answers one line at a time on its own thread, sharing a single model between all villagers.
+ * Callers are never blocked.
+ */
+public final class DialogueService implements AutoCloseable {
+    public static final int MAX_MESSAGE = 200;
+    static final int MAX_REPLY = 240;
+    static final int REMEMBERED_TURNS = 8;
+    static final int REMEMBERED_VILLAGERS = 64;
+    static final int MAX_WAITING = 8;
+
+    private final ExecutorService executor = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().name("voxelflow-dialogue").daemon().factory());
+    private final Set<UUID> busy = ConcurrentHashMap.newKeySet();
+    private final CompletableFuture<DialogueModel> model;
+    private volatile boolean closed;
+
+    // Only touched by the dialogue thread. Forgets the villager spoken to longest ago.
+    private final Map<UUID, List<String>> memories = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<UUID, List<String>> eldest) {
+            return size() > REMEMBERED_VILLAGERS;
+        }
+    };
+
+    /** Starts loading the model in the background. */
+    public DialogueService(Callable<DialogueModel> loader) {
+        model = CompletableFuture.supplyAsync(() -> {
+            try {
+                return loader.call();
+            } catch (Exception e) {
+                throw new CompletionException(e);
+            }
+        }, executor);
+    }
+
+    /** Completes when the model is ready, or with the reason it could not be loaded. */
+    public CompletableFuture<Void> ready() {
+        return model.thenAccept(m -> { });
+    }
+
+    /**
+     * @param surroundings what the villager can notice, as a sentence
+     * @return the reply, or null when the villager or the queue is busy
+     */
+    public CompletableFuture<String> ask(UUID villager, Persona persona, String surroundings, String message) {
+        if (closed || busy.size() >= MAX_WAITING || !busy.add(villager)) {
+            return null;
+        }
+        String line = "(" + surroundings + ") The traveller says: " + clean(message, MAX_MESSAGE);
+        return model.thenApplyAsync(m -> {
+            List<String> turns = new ArrayList<>(memories.getOrDefault(villager, List.of()));
+            turns.add(line);
+            String reply = cleanReply(m.reply(persona.instructions(), turns));
+            if (reply.isEmpty()) {
+                reply = "Hmm.";
+            }
+            turns.add(reply);
+            memories.put(villager, turns.size() > REMEMBERED_TURNS
+                    ? new ArrayList<>(turns.subList(turns.size() - REMEMBERED_TURNS, turns.size())) : turns);
+            return reply;
+        }, executor).whenComplete((reply, error) -> busy.remove(villager));
+    }
+
+    /** One plain line; a reply that ran out of room ends at its last complete sentence. */
+    static String cleanReply(String text) {
+        String s = clean(text, MAX_REPLY);
+        int end = Math.max(s.lastIndexOf('.'), Math.max(s.lastIndexOf('!'), s.lastIndexOf('?')));
+        return end > 0 ? s.substring(0, end + 1) : s;
+    }
+
+    /** One plain line without formatting codes, stage directions or reasoning. */
+    static String clean(String text, int limit) {
+        String s = text.replaceAll("(?s)<think>.*?(</think>|$)", " ")
+                .replaceAll("\\*[^*]*\\*", " ")
+                .replaceAll("[\\p{Cntrl}§\\s]+", " ")
+                .strip();
+        if (s.length() > 1 && s.startsWith("\"") && s.endsWith("\"")) {
+            s = s.substring(1, s.length() - 1).strip();
+        }
+        if (s.length() > limit) {
+            s = s.substring(0, limit);
+        }
+        return s;
+    }
+
+    @Override
+    public void close() {
+        closed = true;
+        model.thenAcceptAsync(DialogueModel::close, executor);
+        executor.shutdown();
+    }
+}

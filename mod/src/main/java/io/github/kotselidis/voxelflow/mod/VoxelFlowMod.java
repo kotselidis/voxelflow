@@ -1,16 +1,20 @@
 package io.github.kotselidis.voxelflow.mod;
 
-import net.minecraft.commands.arguments.IntegerArgument;
-import io.github.kotselidis.voxelflow.FlowFieldSolvers;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.github.kotselidis.voxelflow.GpuRuntime;
+import io.github.kotselidis.voxelflow.dialogue.DialogueService;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.PermissionCheck;
 import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -25,27 +29,45 @@ public final class VoxelFlowMod implements ModInitializer {
     private static final int DEFAULT_CHUNKS = 16;
 
     private static CrowdManager crowds;
+    private static VillagerDialogue dialogue;
 
     /** The running server's crowds. */
     public static CrowdManager crowds() {
         return crowds;
     }
 
+    /** The running server's villager dialogue, or null when it is off. */
+    public static VillagerDialogue dialogue() {
+        return dialogue;
+    }
+
     @Override
     public void onInitialize() {
-        LOGGER.info("GPU flow fields {}", FlowFieldSolvers.gpuAvailable() ? "available" : "unavailable, using the CPU");
-        ServerLifecycleEvents.SERVER_STARTING.register(server -> crowds = new CrowdManager());
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> crowds.close());
+        LOGGER.info("GPU flow fields {}", GpuRuntime.isAvailable() ? "available" : "unavailable, using the CPU");
+        ServerLifecycleEvents.SERVER_STARTING.register(server -> {
+            crowds = new CrowdManager();
+            dialogue = VillagerDialogue.start(server);
+        });
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            crowds.close();
+            if (dialogue != null) {
+                dialogue.close();
+            }
+        });
         ServerTickEvents.END_LEVEL_TICK.register(level -> crowds.tick(level));
-        CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> dispatcher.register(
-                Commands.literal("voxelflow")
+        CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> {
+            dispatcher.register(Commands.literal("talk")
+                    .then(Commands.argument("message", StringArgument.greedyString())
+                            .executes(c -> talk(c.getSource(), StringArgument.getString(c, "message")))));
+            dispatcher.register(Commands.literal("voxelflow")
                         .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                         .then(Commands.literal("gather")
                                 .executes(c -> gather(c.getSource(), DEFAULT_CHUNKS))
                                 .then(Commands.argument("chunks", IntegerArgument.integer(1, 64))
                                         .executes(c -> gather(c.getSource(),
                                                 IntegerArgument.getInteger(c, "chunks")))))
-                        .then(Commands.literal("stop").executes(c -> stop(c.getSource())))));
+                        .then(Commands.literal("stop").executes(c -> stop(c.getSource()))));
+        });
     }
 
     private static int gather(CommandSourceStack source, int chunks) {
@@ -66,6 +88,29 @@ public final class VoxelFlowMod implements ModInitializer {
         }
         source.sendSuccess(() -> Component.literal("Gathering " + villagers.size() + " villagers"), true);
         return villagers.size();
+    }
+
+    private static int talk(CommandSourceStack source, String message) throws CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        if (dialogue == null) {
+            source.sendFailure(Component.literal("Villagers have nothing to say on this server"));
+            return 0;
+        }
+        if (message.length() > DialogueService.MAX_MESSAGE) {
+            source.sendFailure(Component.literal("Keep it under " + DialogueService.MAX_MESSAGE + " characters"));
+            return 0;
+        }
+        Villager villager = VillagerDialogue.listener(player);
+        if (villager == null) {
+            source.sendFailure(Component.literal("No villager is close enough to hear you"));
+            return 0;
+        }
+        if (dialogue.talk(player, villager, message) == null) {
+            source.sendFailure(Component.literal("The villager is still thinking"));
+            return 0;
+        }
+        VillagerDialogue.say(player, "<" + player.getPlainTextName() + "> " + message);
+        return 1;
     }
 
     private static int stop(CommandSourceStack source) {

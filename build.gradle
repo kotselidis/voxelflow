@@ -1,9 +1,38 @@
-// JVM flags of the TornadoVM SDK that TORNADOVM_HOME points to; empty means CPU only.
-def sdk = System.getenv('TORNADOVM_HOME')
-def argfile = sdk ? new File(sdk, 'tornado-argfile') : null
-ext.tornadoArgs = argfile?.exists()
-        ? argfile.readLines().findAll { it.trim() && !it.startsWith('#') }.collectMany { it.trim().split(/\s+/).toList() }
-        : []
-ext.tornadoApi = tornadoArgs
-        ? new File(sdk, 'share/java/tornado').listFiles().find { it.name.startsWith('tornado-api-') }
-        : null
+// TornadoVM for this machine, straight from Maven Central. -Pgpu=none builds and runs on the CPU only;
+// -Pgpu=cuda, opencl or metal picks a backend.
+def onMac = System.getProperty('os.name').startsWith('Mac')
+def gpu = findProperty('gpu') ?: (onMac ? 'metal' : 'opencl')
+
+repositories { mavenCentral() }
+
+configurations { tornado }
+
+if (gpu != 'none') {
+    dependencies {
+        tornado "io.github.beehive-lab:tornado-runtime:${tornado_version}"
+        tornado "io.github.beehive-lab:tornado-drivers-${gpu}:${tornado_version}"
+        if (gpu == 'metal') tornado "io.github.beehive-lab:tornado-mlx:${tornado_version}"
+    }
+}
+
+def jvmFlags = { files ->
+    ['--module-path', files.join(File.pathSeparator),
+     '--add-modules', 'ALL-MODULE-PATH,jdk.incubator.vector',
+     '--enable-native-access=ALL-UNNAMED,tornado.runtime',
+     '-Dtornado.device.memory=4GB']
+}
+ext.tornadoJars = configurations.tornado.files
+ext.tornadoArgs = tornadoJars ? jvmFlags(tornadoJars) : []
+
+tasks.register('gpuBundle', Sync) {
+    description = 'Collects the TornadoVM jars and the JVM flags for running the mod outside Gradle.'
+    from configurations.tornado
+    def target = layout.buildDirectory.dir('gpu').get().asFile
+    into target
+    def names = tornadoJars*.name
+    doLast {
+        def jars = names.collect { "$target/$it" }
+        def flags = jvmFlags(jars) + "-Dfabric.systemLibraries=${jars.join(File.pathSeparator)}"
+        new File(target, 'jvm-flags.txt').text = flags.join('\n') + '\n'
+    }
+}

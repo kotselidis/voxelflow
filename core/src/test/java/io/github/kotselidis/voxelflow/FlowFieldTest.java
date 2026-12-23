@@ -1,7 +1,7 @@
 package io.github.kotselidis.voxelflow;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.condition.EnabledIf;
 
 import java.util.Arrays;
 
@@ -117,7 +117,7 @@ class FlowFieldTest {
     }
 
     @Test
-    @EnabledIfEnvironmentVariable(named = "TORNADOVM_HOME", matches = ".+")
+    @EnabledIf("io.github.kotselidis.voxelflow.GpuRuntime#isAvailable")
     void gpuIsIdenticalToCpu() {
         CpuFlowFieldSolver cpu = new CpuFlowFieldSolver();
         try (GpuFlowFieldSolver gpu = new GpuFlowFieldSolver(128, 96)) {

@@ -8,3 +8,4 @@ pluginManagement {
 rootProject.name = 'voxelflow'
 include 'core'
 include 'mod'
+include 'dialogue'

@@ -32,6 +32,10 @@ public final class Crowd {
         return mobs.size();
     }
 
+    boolean contains(Mob mob) {
+        return mobs.contains(mob);
+    }
+
     ServerLevel level() {
         return level;
     }
