@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "voxelflow",
+  "version": "${version}",
+  "name": "VoxelFlow",
+  "description": "Crowds that move along flow fields solved on the GPU.",
+  "authors": ["Christos Kotselidis"],
+  "environment": "*",
+  "entrypoints": {
+    "main": ["io.github.kotselidis.voxelflow.mod.VoxelFlowMod"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4.1",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

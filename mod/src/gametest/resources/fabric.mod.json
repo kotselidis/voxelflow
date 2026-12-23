@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "voxelflow-gametest",
+  "version": "1.0.0",
+  "name": "VoxelFlow game tests",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-gametest": ["io.github.kotselidis.voxelflow.mod.test.VoxelFlowGameTests"]
+  },
+  "depends": { "voxelflow": "*" }
+}

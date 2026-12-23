@@ -1,0 +1,9 @@
+// JVM flags of the TornadoVM SDK that TORNADOVM_HOME points to; empty means CPU only.
+def sdk = System.getenv('TORNADOVM_HOME')
+def argfile = sdk ? new File(sdk, 'tornado-argfile') : null
+ext.tornadoArgs = argfile?.exists()
+        ? argfile.readLines().findAll { it.trim() && !it.startsWith('#') }.collectMany { it.trim().split(/\s+/).toList() }
+        : []
+ext.tornadoApi = tornadoArgs
+        ? new File(sdk, 'share/java/tornado').listFiles().find { it.name.startsWith('tornado-api-') }
+        : null
