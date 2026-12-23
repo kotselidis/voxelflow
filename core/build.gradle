@@ -26,3 +26,10 @@ tasks.register('benchmark', JavaExec) {
     mainClass = 'io.github.kotselidis.voxelflow.Benchmark'
     jvmArgs rootProject.tornadoArgs
 }
+
+tasks.register('movingTargets', JavaExec) {
+    description = 'Compares the solvers when several armies chase moving targets.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.kotselidis.voxelflow.MovingTargetsBenchmark'
+    jvmArgs rootProject.tornadoArgs
+}
