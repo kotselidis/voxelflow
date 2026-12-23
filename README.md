@@ -69,25 +69,25 @@ Median time for a complete flow field, including transfers, on an Apple M4 Pro (
 
 | Map | CPU | GPU |
 |---|---|---|
-| Hills 128×128 | 0.44 ms | 1.27 ms |
-| Hills 256×256 | 2.66 ms | 1.58 ms |
-| Hills 512×512 | 10.98 ms | 3.35 ms |
-| Hills 1024×1024 | 42.48 ms | 17.85 ms |
-| Hills 2048×2048 | 202.83 ms | 73.58 ms |
-| Single winding corridor 256×256 | 1.14 ms | 105.52 ms |
+| Hills 128×128 | 0.62 ms | 0.58 ms |
+| Hills 256×256 | 3.54 ms | 1.55 ms |
+| Hills 512×512 | 11.83 ms | 6.94 ms |
+| Hills 1024×1024 | 46.22 ms | 10.48 ms |
+| Hills 2048×2048 | 213.51 ms | 35.77 ms |
+| Single winding corridor 256×256 | 1.24 ms | 156.41 ms |
 
-Long mazes are a poor fit for the GPU: only a few cells can make progress at a time.
+The 512×512 GPU time varied between 3.4 and 6.9 ms from run to run. Long mazes are a poor fit for the GPU: only a few cells can make progress at a time.
 
-Several crowds with their own moving targets need a field each. Median time to refresh all of them on hills of 1024×1024, on the same machine:
+Several crowds with their own moving targets need a field each. The GPU solver can take them as one batch, `new GpuFlowFieldSolver(width, depth, batch).solveAll(terrains)`, and only visits the parts of the maps near a wavefront. Median time to refresh all fields on hills of 1024×1024, on the same machine; the CPU figures are from its fastest run:
 
-| Crowds | CPU, one at a time | CPU, 8 threads | GPU, one at a time |
+| Crowds | CPU, one at a time | CPU, 8 threads | GPU, batched |
 |---|---|---|---|
-| 1 | 49 ms | 50 ms | 18 ms |
-| 4 | 200 ms | 60 ms | 72 ms |
-| 8 | 397 ms | 76 ms | 145 ms |
-| 16 | 795 ms | 153 ms | 293 ms |
+| 1 | 49 ms | 50 ms | 12 ms |
+| 4 | 197 ms | 60 ms | 32 ms |
+| 8 | 397 ms | 76 ms | 57 ms |
+| 16 | 795 ms | 153 ms | 108 ms |
 
-The GPU is faster for a single field, but from four crowds on, a CPU with cores to spare is faster. The mod solves one field at a time.
+The mod solves one field at a time.
 
 Requests understood correctly, on 60 phrases that were not used while writing the prompt. A false alarm is ordinary chat mistaken for a request.
 

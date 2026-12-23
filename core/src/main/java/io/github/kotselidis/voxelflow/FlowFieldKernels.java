@@ -14,7 +14,9 @@ final class FlowFieldKernels {
     static final int SIDE = TILE + 2;
     static final int AREA = SIDE * SIDE;
     static final int GROUP = TILE * TILE;
-    static final int INNER_STEPS = 8;
+    static final int INNER_STEPS = 12;
+    /** About how far the wavefront moves in one pass. */
+    static final int ADVANCE = 100;
     static final int INF = FlowField.UNREACHABLE;
 
     private FlowFieldKernels() {
@@ -22,19 +24,23 @@ final class FlowFieldKernels {
 
     /**
      * Initialises the distances and works out once which steps each cell allows.
+     * The map may be several separate maps of {@code mapDepth} rows, one below the other; no step leads
+     * from one to the next, which keeps them apart in every later pass.
      * links holds the cell's cost in bits 0-7 and one bit per allowed neighbour from bit 8.
      */
-    static void seed(KernelContext ctx, IntArray cells, IntArray dist, IntArray links, int width, int depth) {
+    static void seed(KernelContext ctx, IntArray cells, IntArray dist, IntArray links, int width, int depth,
+                     int mapDepth) {
         int x = ctx.globalIdx;
         int z = ctx.globalIdy;
         if (x < width && z < depth) {
             int i = z * width + x;
+            int top = z - z % mapDepth;
             int from = cells.get(i);
             int link = from & 0xFF;
             for (int n = 0; n < 9; n++) {
                 int nx = x + n % 3 - 1;
                 int nz = z + n / 3 - 1;
-                if (n != 4 && nx >= 0 && nz >= 0 && nx < width && nz < depth) {
+                if (n != 4 && nx >= 0 && nz >= top && nx < width && nz < top + mapDepth) {
                     // For a straight step one of the side cells is the cell itself, which always passes.
                     if (Terrain.canStep(from, cells.get(nz * width + nx))
                             && Terrain.canStep(from, cells.get(z * width + nx))
@@ -49,40 +55,54 @@ final class FlowFieldKernels {
     }
 
     /**
-     * Relaxes every tile that changed, or has a neighbour that changed, in the previous pass.
-     * stamps[tile] holds the last pass that changed the tile; the extra last element holds the last
-     * pass that changed anything.
+     * Relaxes the listed tiles that are due. A tile is pending while it or a neighbour has changed since
+     * it was last relaxed, and due once such a change is not too far ahead of its map's wavefront:
+     * distances found early are likely to be replaced, so spreading them is wasted work.
+     *
+     * stamps[tile] is the last pass that changed the tile, low[tile] one of the distances it wrote, and
+     * seen[tile] the last pass that relaxed it. round holds the number of the first pass and how many
+     * tiles are listed; limits holds how far each map may go in the first pass.
      */
-    static void relax(KernelContext ctx, IntArray links, IntArray dist, IntArray stamps, IntArray base,
-                      int width, int depth, int task) {
-        int x = ctx.globalIdx;
-        int z = ctx.globalIdy;
+    static void relax(KernelContext ctx, IntArray links, IntArray dist, IntArray stamps, IntArray low, IntArray seen,
+                      IntArray list, IntArray round, IntArray limits, int width, int depth, int mapDepth, int task) {
+        int id = ctx.groupIdx;
         int[] localLinks = ctx.allocateIntLocalArray(AREA);
         int[] localDist = ctx.allocateIntLocalArray(AREA);
         int[] flags = ctx.allocateIntLocalArray(1);
-        int tx = ctx.groupIdx;
-        int tz = ctx.groupIdy;
-        // Maps are whole tiles, so this bounds check holds for all of a group or none of it,
+        // Each group takes one tile, so this bounds check holds for all of a group or none of it,
         // which the barriers below rely on.
-        if (tx * TILE < width && tz * TILE < depth) {
-            int lx = ctx.localIdx;
-            int lz = ctx.localIdy;
-            int lid = lz * TILE + lx;
+        if (id < round.get(1)) {
+            int lid = ctx.localIdx;
+            int lx = lid % TILE;
+            int lz = lid / TILE;
             int tilesX = width / TILE;
             int tilesZ = depth / TILE;
-            int pass = base.get(0) + task;
+            int tile = list.get(id);
+            int tx = tile % tilesX;
+            int tz = tile / tilesX;
+            int x = tx * TILE + lx;
+            int z = tz * TILE + lz;
+            int pass = round.get(0) + task;
 
             // One work-item decides for the whole group, since other groups update the stamps concurrently.
             if (lid == 0) {
-                int newest = -1;
+                int last = seen.get(tile);
+                int first = INF;
                 for (int n = 0; n < 9; n++) {
                     int nx = tx + n % 3 - 1;
                     int nz = tz + n / 3 - 1;
                     if (nx >= 0 && nz >= 0 && nx < tilesX && nz < tilesZ) {
-                        newest = Math.max(newest, stamps.get(nz * tilesX + nx));
+                        int from = nz * tilesX + nx;
+                        if (stamps.get(from) >= last) {
+                            first = Math.min(first, low.get(from));
+                        }
                     }
                 }
-                flags[0] = newest >= pass - 1 ? 1 : 0;
+                int due = first <= limits.get(tz * TILE / mapDepth) + task * ADVANCE ? 1 : 0;
+                if (due == 1) {
+                    seen.set(tile, pass);
+                }
+                flags[0] = due;
             }
             ctx.localBarrier();
 
@@ -119,8 +139,8 @@ final class FlowFieldKernels {
                 int after = localDist[me];
                 if (after < before) {
                     dist.set(z * width + x, after);
-                    stamps.set(tz * tilesX + tx, pass);
-                    stamps.set(tilesX * tilesZ, pass);
+                    low.set(tile, after);
+                    stamps.set(tile, pass);
                 }
             }
         }

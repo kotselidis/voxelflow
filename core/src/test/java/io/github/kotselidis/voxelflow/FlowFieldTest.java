@@ -136,4 +136,27 @@ class FlowFieldTest {
         assertArrayEquals(x.direction(), y.direction());
         assertEquals(x.width(), y.width());
     }
+
+    @Test
+    @EnabledIf("io.github.kotselidis.voxelflow.GpuRuntime#isAvailable")
+    void batchesMatchTheCpu() {
+        Terrain unreachable = flat(64);
+        unreachable.addGoal(0, 0);
+        for (int z = 0; z < 64; z++) {
+            unreachable.setBlocked(32, z);
+        }
+        Terrain[] maps = {Worlds.hills(64, 64, 1), Worlds.serpentine(64, 64), flat(64), unreachable,
+                Worlds.hills(64, 64, 2)};
+        // A batch of three leaves one place empty in the second go.
+        try (FlowFieldSolver gpu = new GpuFlowFieldSolver(64, 64, 3)) {
+            for (int round = 0; round < 2; round++) {
+                FlowField[] actual = gpu.solveAll(maps);
+                for (int i = 0; i < maps.length; i++) {
+                    FlowField expected = new CpuFlowFieldSolver().solve(maps[i]);
+                    assertArrayEquals(expected.distance(), actual[i].distance());
+                    assertArrayEquals(expected.direction(), actual[i].direction());
+                }
+            }
+        }
+    }
 }

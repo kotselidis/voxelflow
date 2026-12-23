@@ -12,8 +12,8 @@ import java.util.concurrent.Future;
 /** How long it takes to give every army a fresh field after all their targets have moved. */
 public final class MovingTargetsBenchmark {
     private static final int SIZE = 1024;
-    private static final long WARMUP_NANOS = 1_500_000_000L;
-    private static final long MEASURE_NANOS = 3_000_000_000L;
+    private static final long WARMUP_NANOS = 1_000_000_000L;
+    private static final long MEASURE_NANOS = 1_500_000_000L;
     private static final int THREADS = 8;
 
     private MovingTargetsBenchmark() {
@@ -24,8 +24,8 @@ public final class MovingTargetsBenchmark {
     }
 
     public static void main(String[] args) throws Exception {
-        System.out.printf("%6s %16s %16s %16s   median (p95) ms per round, %dx%d%n",
-                "armies", "cpu, 1 at a time", "cpu, " + THREADS + " threads", "gpu", SIZE, SIZE);
+        System.out.printf("%6s %16s %16s %16s %16s   median (p95) ms per round, %dx%d%n",
+                "armies", "cpu, 1 at a time", "cpu, " + THREADS + " threads", "gpu, 1 at a time", "gpu, batched", SIZE, SIZE);
         FlowFieldSolver[] cpus = new FlowFieldSolver[THREADS];
         Arrays.setAll(cpus, i -> new CpuFlowFieldSolver());
         try (ExecutorService pool = Executors.newFixedThreadPool(THREADS);
@@ -48,24 +48,24 @@ public final class MovingTargetsBenchmark {
                 return fields;
             };
             for (int armies : new int[]{1, 4, 8, 16}) {
-                System.out.printf("%6d %16s %16s %16s%n", armies,
-                        time(armies, a -> oneByOne(cpus[0], a)), time(armies, parallel), time(armies, a -> oneByOne(gpu, a)));
-            }
-            Terrain[] check = armies(4);
-            FlowField[] expected = parallel.solve(check);
-            FlowField[] actual = oneByOne(gpu, check);
-            for (int i = 0; i < check.length; i++) {
-                if (!Arrays.equals(expected[i].distance(), actual[i].distance())) {
-                    throw new IllegalStateException("CPU and GPU disagree");
+                try (FlowFieldSolver batched = new GpuFlowFieldSolver(SIZE, SIZE, armies)) {
+                    System.out.printf("%6d %16s %16s %16s %16s%n", armies, time(armies, cpus[0]::solveAll),
+                            time(armies, parallel), time(armies, gpu::solveAll), time(armies, batched::solveAll));
+                    check(parallel, batched, armies);
                 }
             }
         }
     }
 
-    private static FlowField[] oneByOne(FlowFieldSolver solver, Terrain[] armies) {
-        FlowField[] fields = new FlowField[armies.length];
-        Arrays.setAll(fields, i -> solver.solve(armies[i]));
-        return fields;
+    private static void check(Round expected, FlowFieldSolver actual, int count) throws Exception {
+        Terrain[] armies = armies(count);
+        FlowField[] a = expected.solve(armies);
+        FlowField[] b = actual.solveAll(armies);
+        for (int i = 0; i < count; i++) {
+            if (!Arrays.equals(a[i].distance(), b[i].distance()) || !Arrays.equals(a[i].direction(), b[i].direction())) {
+                throw new IllegalStateException("CPU and GPU disagree");
+            }
+        }
     }
 
     private static Terrain[] armies(int count) {
