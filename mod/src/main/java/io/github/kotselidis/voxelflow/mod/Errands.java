@@ -227,8 +227,8 @@ final class Errands {
                 "Shout a short, urgent warning to the whole village, telling everyone to run home.",
                 "Everyone, get inside!")
                 : new Outcome("The traveller gave a false warning before, and you ran home for nothing. "
-                + "You do not believe this one and you are staying right here.",
-                "Refuse in one short sentence, and remind the traveller of the lie.", "You fooled us once already.");
+                + "You do not believe this one, so you stay outside and keep working.",
+                "Tell the traveller, in one short sentence, that you will not fall for the same lie again.", "You fooled us once already.");
     }
 
     /** Repeating a warning that is still open does not buy a liar more time. */

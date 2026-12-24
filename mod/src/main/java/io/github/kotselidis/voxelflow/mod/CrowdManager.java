@@ -26,6 +26,7 @@ public final class CrowdManager {
     // Only touched by the solver thread.
     private FlowFieldSolver solver;
     private int solverSize;
+    private volatile double lastSolveMillis;
 
     /** Returns null when the goal is not on walkable open ground. */
     public Crowd gather(ServerLevel level, BlockPos goal, int size, List<? extends Mob> mobs) {
@@ -51,6 +52,11 @@ public final class CrowdManager {
         }
         terrain.addGoal(gx, gz);
         return CompletableFuture.supplyAsync(() -> new Crowd.Map2D(terrain, solve(terrain)), executor);
+    }
+
+    /** How long the latest flow field took to solve. */
+    public double lastSolveMillis() {
+        return lastSolveMillis;
     }
 
     boolean isWalking(Mob mob) {
@@ -83,8 +89,9 @@ public final class CrowdManager {
         }
         long start = System.nanoTime();
         FlowField field = solver.solve(terrain);
+        lastSolveMillis = (System.nanoTime() - start) / 1e6;
         VoxelFlowMod.LOGGER.debug("Solved {}x{} with {} in {} ms", terrain.width(), terrain.depth(),
-                solver.getClass().getSimpleName(), (System.nanoTime() - start) / 1_000_000);
+                solver.getClass().getSimpleName(), lastSolveMillis);
         return field;
     }
 

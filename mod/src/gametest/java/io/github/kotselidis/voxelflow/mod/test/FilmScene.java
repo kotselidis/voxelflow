@@ -2,6 +2,8 @@ package io.github.kotselidis.voxelflow.mod.test;
 
 import io.github.kotselidis.voxelflow.mod.VoxelFlowMod;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.CloudStatus;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
@@ -10,6 +12,7 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Marker;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -55,6 +58,53 @@ abstract class FilmScene extends ClientScene {
     void prepare() {
         openWorld(Difficulty.PEACEFUL, 16);
         centre = Vec3.atBottomCenterOf(mc.player.blockPosition());
+        settle();
+    }
+
+    /** Builds the village in a natural landscape. */
+    void prepareCountryside(long seed) {
+        openWorld(Difficulty.PEACEFUL, 18, WorldPresets.NORMAL, seed);
+        mc.execute(() -> {
+            mc.options.cloudStatus().set(CloudStatus.FANCY);
+            mc.options.improvedTransparency().set(true);
+            mc.options.ambientOcclusion().set(true);
+            mc.options.entityShadows().set(true);
+            mc.options.entityDistanceScaling().set(5.0);
+            mc.options.biomeBlendRadius().set(7);
+        });
+        BlockPos start = mc.player.blockPosition();
+        sleep(12);
+        BlockPos site = onServer(server -> Scenery.findSite(server.overworld(), start, 96));
+        move(site.getX() + 0.5, site.getY() + 40, site.getZ() + 0.5, 0, 60);
+        sleep(12);
+        onServer(server -> {
+            Scenery.level(server.overworld(), site);
+            return null;
+        });
+        centre = new Vec3(site.getX() + 0.5, site.getY() + 1, site.getZ() + 0.5);
+        move(centre.x, centre.y, centre.z, 180, 0);
+        sleep(3);
+        settle();
+        for (int[] tree : new int[][]{{-21, -32}, {-7, -33}, {7, -32}, {21, -33}, {-21, 33}, {-7, 32}, {7, 33}, {21, 32},
+                {-42, -14}, {-43, 13}, {42, -15}, {43, 14}, {-38, 30}, {38, -30}, {37, 31}, {-37, -31}}) {
+            command(String.format("place feature minecraft:%s %d %d %d", tree[0] % 2 == 0 ? "birch" : "oak",
+                    site.getX() + tree[0], site.getY() + 1, site.getZ() + tree[1]));
+        }
+        sleep(1);
+        onServer(server -> {
+            Scenery.decorate(server.overworld(), site);
+            return null;
+        });
+        sleep(3);
+    }
+
+    /** How high the ground is at these coordinates, seen from the middle of the village. */
+    double ground(double x, double z) {
+        return onServer(server -> Scenery.ground(server.overworld(), (int) Math.floor(centre.x + x),
+                (int) Math.floor(centre.z + z)).getY() + 1 - centre.y);
+    }
+
+    private void settle() {
         command("gamerule spawn_mobs false");
         command("gamerule advance_time false");
         command("time set 9000");

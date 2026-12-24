@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -16,6 +17,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPreset;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 
 import org.slf4j.Logger;
@@ -29,7 +31,7 @@ import java.util.function.Function;
 /** Something played in a real client that logs what it measures, then quits. */
 abstract class ClientScene implements ClientModInitializer {
     static final Logger LOGGER = LoggerFactory.getLogger("voxelflow-demo");
-    private static final int GIVE_UP_SECONDS = 420;
+    private static final int GIVE_UP_SECONDS = 600;
 
     final Minecraft mc = Minecraft.getInstance();
     private final String name;
@@ -86,6 +88,10 @@ abstract class ClientScene implements ClientModInitializer {
     }
 
     void openWorld(Difficulty difficulty, int chunks) {
+        openWorld(difficulty, chunks, WorldPresets.FLAT, 1);
+    }
+
+    void openWorld(Difficulty difficulty, int chunks, ResourceKey<WorldPreset> preset, long seed) {
         mc.execute(() -> {
             mc.options.pauseOnLostFocus = false;
             mc.options.enableVsync().set(false);
@@ -98,9 +104,9 @@ abstract class ClientScene implements ClientModInitializer {
                     new LevelSettings.DifficultySettings(difficulty, false, false), true,
                     WorldDataConfiguration.DEFAULT);
             mc.createWorldOpenFlows().createFreshLevel("demo-" + System.currentTimeMillis(), settings,
-                    new WorldOptions(1, false, false),
+                    new WorldOptions(seed, false, false),
                     registries -> registries.lookupOrThrow(Registries.WORLD_PRESET)
-                            .getOrThrow(WorldPresets.FLAT).value().createWorldDimensions(), mc.gui.screen());
+                            .getOrThrow(preset).value().createWorldDimensions(), mc.gui.screen());
         });
         while (mc.player == null || mc.getSingleplayerServer() == null || mc.gui.screen() != null) {
             sleep(0.2);

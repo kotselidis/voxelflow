@@ -33,7 +33,8 @@ Gradle picks Metal on macOS and OpenCL elsewhere. `-Pgpu=cuda`, `opencl` or `met
 ./gradlew :trust:evaluateTrust
 ./gradlew :mod:runDemo -Pmodel=/path/to/model.gguf   # plays the storm scene in the game and logs frame times
 ./gradlew :mod:runDemo -Pscene=film -Pmodel=/path/to/model.gguf   # films the storm scene to mod/build/demo/film; needs ffmpeg
-./gradlew :mod:runDemo -Pscene=story -Pmodel=/path/to/model.gguf  # films false alarms, a real storm, and what the village learns from them
+./gradlew :mod:runDemo -Pscene=story -Pmodel=/path/to/model.gguf  # films 2,000 villagers, false alarms, a real storm and a zombie attack
+./gradlew :mod:jar gpuBundle && python3 film/edit.py  # adds titles, explanations, music and storm sounds to that film; needs numpy and Pillow
 ./gradlew :mod:runDemo -Pscene=crowd-load             # sends up to 6,000 mobs across a 1024×1024 map
 ./gradlew :dialogue:tryDialogue -Pmodel=/path/to/model.gguf
 ```

@@ -59,6 +59,7 @@ public final class Trust implements AutoCloseable {
     private final Set<Villager> pupils = new LinkedHashSet<>();
     private final ExecutorService executor;
     private volatile boolean isTraining;
+    private volatile long lastTrainingMillis;
 
     Trust() {
         executor = GpuRuntime.isAvailable() ? Executors.newSingleThreadExecutor(
@@ -130,6 +131,11 @@ public final class Trust implements AutoCloseable {
         learn(villager);
     }
 
+    /** How long the latest training took. */
+    public long lastTrainingMillis() {
+        return lastTrainingMillis;
+    }
+
     private void learn(Villager villager) {
         if (executor != null) {
             pupils.add(villager);
@@ -156,8 +162,8 @@ public final class Trust implements AutoCloseable {
                 for (int i = 0; i < batch.size(); i++) {
                     minds.put(batch.get(i).id(), trained.get(i));
                 }
-                VoxelFlowMod.LOGGER.info("{} villagers learned whom to trust in {} ms", batch.size(),
-                        (System.nanoTime() - start) / 1_000_000);
+                lastTrainingMillis = (System.nanoTime() - start) / 1_000_000;
+                VoxelFlowMod.LOGGER.info("{} villagers learned whom to trust in {} ms", batch.size(), lastTrainingMillis);
                 isTraining = false;
             } catch (Throwable e) {
                 // Leaves isTraining set, so that nobody tries again.
