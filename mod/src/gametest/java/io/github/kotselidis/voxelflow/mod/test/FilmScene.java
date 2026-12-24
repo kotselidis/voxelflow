@@ -2,7 +2,9 @@ package io.github.kotselidis.voxelflow.mod.test;
 
 import com.google.gson.GsonBuilder;
 import io.github.kotselidis.voxelflow.mod.VoxelFlowMod;
+import io.github.kotselidis.voxelflow.mod.client.PlayerVoice;
 import io.github.kotselidis.voxelflow.mod.client.VillagerVoices;
+import io.github.kotselidis.voxelflow.voice.Microphone;
 import io.github.kotselidis.voxelflow.voice.WavFile;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.CloudStatus;
@@ -328,6 +330,21 @@ abstract class FilmScene extends ClientScene {
             throw new UncheckedIOException(e);
         }
         AtomicInteger count = new AtomicInteger();
+        PlayerVoice.listen(() -> {
+            if (recorder == null || recorder.isHeld()) {
+                return (text, samples, millis) -> { };
+            }
+            String name = count.getAndIncrement() + ".wav";
+            event("voice", "file", folder.getFileName() + "/" + name, "distance", 1, "pan", 0, "player", true);
+            return (text, samples, millis) -> {
+                event("heard", "text", text, "ms", millis);
+                try {
+                    WavFile.write(folder.resolve(name), samples, Microphone.RATE);
+                } catch (IOException e) {
+                    LOGGER.error("Could not keep the player's voice", e);
+                }
+            };
+        });
         VillagerVoices.listen((speaker, text, samples, millis) -> {
             if (recorder == null || recorder.isHeld()) {
                 return;

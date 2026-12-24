@@ -96,4 +96,10 @@ class SpeechTest {
         float[] out = ModelVoice.resample(new float[2400], 1.2);
         assertEquals(2000, out.length);
     }
+
+    @Test
+    void loudnessCountsBothDirections() {
+        assertEquals(32768, Hearing.loudest(new short[] {3, Short.MIN_VALUE, 200}));
+        assertEquals(0, Hearing.loudest(new short[0]));
+    }
 }

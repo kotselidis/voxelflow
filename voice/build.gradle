@@ -7,6 +7,7 @@ repositories { mavenCentral() }
 dependencies {
     implementation project(':core')
     implementation "com.qxotic:jinfer-inflect2:${jinfer_version}"
+    implementation "com.qxotic:jinfer-parakeet:${jinfer_version}"
     // On the module path at run time, when there is a GPU.
     compileOnly "io.github.beehive-lab:tornado-api:${tornado_version}"
     testCompileOnly "io.github.beehive-lab:tornado-api:${tornado_version}"
@@ -30,4 +31,12 @@ tasks.register('trySpeech', JavaExec) {
     jvmArgs rootProject.tornadoArgs
     args layout.buildDirectory.dir('speech').get().asFile
     if (project.hasProperty('voice')) args project.property('voice')
+}
+
+tasks.register('tryHearing', JavaExec) {
+    description = 'Listens to the microphone for a few seconds and writes down what you say.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.kotselidis.voxelflow.voice.SampleHearing'
+    jvmArgs rootProject.tornadoArgs
+    if (project.hasProperty('hearing')) args project.property('hearing')
 }

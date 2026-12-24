@@ -1,10 +1,19 @@
 package io.github.kotselidis.voxelflow.mod.test;
 
+import io.github.kotselidis.voxelflow.mod.client.PlayerVoice;
+import io.github.kotselidis.voxelflow.voice.Microphone;
+import io.github.kotselidis.voxelflow.voice.ModelVoice;
+import io.github.kotselidis.voxelflow.voice.Speaker;
+import io.github.kotselidis.voxelflow.voice.Voice;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 
 /**
@@ -57,6 +66,9 @@ public class LiveRun extends FilmScene {
         command("voxelflow trust show");
         sleep(1);
         tell("The village is yours. Type /action to start recording and /cut to finish.");
+        if (System.getProperty("voxelflow.hearing") != null) {
+            tell("Hold V and speak, or type:");
+        }
         tell("Try /talk A storm is coming! Everyone, get inside!");
         tell("/gossip I saw a zombie by the river.");
         tell("/voxelflow demo storm and /weather clear, or /summon zombie");
@@ -87,7 +99,49 @@ public class LiveRun extends FilmScene {
         sleep(6);
         command("gossip My cat is missing.");
         sleep(22);
+        if (System.getProperty("voxelflow.hearing") != null && System.getProperty("voxelflow.voice") != null) {
+            sayAloud("Is it safe to travel tonight?");
+            sleep(8);
+            sayAloud("A storm is coming! Everyone, get inside!");
+            sleep(10);
+        }
         command("cut");
+    }
+
+    /** Holds the key and plays a synthesised line where the microphone would be. */
+    private void sayAloud(String line) {
+        short[] spoken;
+        try (ModelVoice voice = new ModelVoice(Path.of(System.getProperty("voxelflow.voice")))) {
+            spoken = voice.speak(line, new Speaker(120, 1, 1, 1));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        short[] samples = new short[(int) ((long) spoken.length * Microphone.RATE / Voice.RATE)];
+        for (int i = 0; i < samples.length; i++) {
+            samples[i] = spoken[(int) ((long) i * Voice.RATE / Microphone.RATE)];
+        }
+        PlayerVoice.use(new Microphone() {
+            private long start;
+
+            @Override
+            public void start() {
+                start = System.nanoTime();
+            }
+
+            @Override
+            public short[] soFar() {
+                return Arrays.copyOf(samples, (int) Math.min(samples.length, (System.nanoTime() - start) * RATE / 1_000_000_000L));
+            }
+
+            @Override
+            public short[] stop() {
+                return soFar();
+            }
+        });
+        KeyMapping key = KeyMapping.get(PlayerVoice.KEY);
+        mc.execute(() -> key.setDown(true));
+        sleep(samples.length / (double) Microphone.RATE + 0.4);
+        mc.execute(() -> key.setDown(false));
     }
 
     private void tell(String line) {

@@ -12,10 +12,12 @@ Crowds and conversation for voxel worlds, in Java, running on the GPU through [T
 
 **Voices.** Villagers say their lines out loud, each in a voice of its own. A small speech model runs inside the game through [jinfer](https://github.com/qxoticai/qxotic), on the CPU. Without it, a simple synthesiser on the GPU gives them stylised voices.
 
+**Listening.** Hold a key and speak, and the nearest villager hears you. A speech recognition model writes down your words inside the game, also through jinfer and on the CPU.
+
 - `core`: the flow-field solvers. No Minecraft dependency.
 - `dialogue`: villager personas, memory and the language model. No Minecraft dependency.
 - `trust`: the networks that learn whom to believe. No Minecraft dependency.
-- `voice`: the voices. No Minecraft dependency.
+- `voice`: speaking and listening. No Minecraft dependency.
 - `mod`: a Fabric mod for Minecraft Java Edition 26.4.1.
 
 Distances are integers with a single correct answer, so the CPU and GPU solvers return identical fields.
@@ -26,6 +28,7 @@ Distances are integers with a single correct answer, so the CPU and GPU solvers 
 - For the GPU: a driver for Metal, CUDA or OpenCL. TornadoVM itself comes from Maven Central.
 - For dialogue: a GPU and a GGUF chat model. Granite 4.0 1B (Q8_0) is recommended; see [Performance](#performance).
 - For natural voices: a folder with `inflect_micro_v2_f16.gguf` and `lexicon.bin` from [Inflect Micro v2](https://huggingface.co/remixerdec/Inflect-Micro-v2-GGUF) (20 MB).
+- For speaking to villagers: a microphone and `tdt_ctc-110m-q8_0.gguf` from [parakeet-cpp-gguf](https://huggingface.co/mudler/parakeet-cpp-gguf) (178 MB, English). It is NVIDIA's [Parakeet TDT-CTC 110M](https://huggingface.co/nvidia/parakeet-tdt_ctc-110m), under CC-BY-4.0.
 
 Gradle picks Metal on macOS and OpenCL elsewhere. `-Pgpu=cuda`, `opencl` or `metal` chooses one, and `-Pgpu=none` uses the CPU only.
 
@@ -38,11 +41,12 @@ Gradle picks Metal on macOS and OpenCL elsewhere. `-Pgpu=cuda`, `opencl` or `met
 ./gradlew :core:movingTargets
 ./gradlew :trust:evaluateTrust
 ./gradlew :voice:trySpeech -Pvoice=/path/to/voice/folder   # speaks a few lines to voice/build/speech
+./gradlew :voice:tryHearing -Phearing=/path/to/parakeet.gguf   # listens for five seconds and prints what you said
 ./gradlew :mod:runDemo -Pmodel=/path/to/model.gguf   # plays the storm scene in the game and logs frame times
 ./gradlew :mod:runDemo -Pscene=film -Pmodel=/path/to/model.gguf   # films the storm scene to mod/build/demo/film; needs ffmpeg
 ./gradlew :mod:runDemo -Pscene=story -Pmodel=/path/to/model.gguf -Pvoice=/path/to/voice/folder  # films 2,000 villagers, a rumour, false alarms, a real storm and a zombie attack
 ./gradlew :mod:jar gpuBundle && python3 film/edit.py  # adds titles, explanations, music and voices to that film, and makes a short cut; needs numpy and Pillow
-./gradlew :mod:runDemo -Pscene=live -Pmodel=/path/to/model.gguf -Pvoice=/path/to/voice/folder  # films while you play: /action starts, /cut stops
+./gradlew :mod:runDemo -Pscene=live -Pmodel=/path/to/model.gguf -Pvoice=/path/to/voice/folder -Phearing=/path/to/parakeet.gguf  # films while you play: /action starts, /cut stops
 python3 film/edit.py --live                           # adds the voices to your live take
 ./gradlew :mod:runDemo -Pscene=crowd-load             # sends up to 6,000 mobs across a 1024×1024 map
 ./gradlew :dialogue:tryDialogue -Pmodel=/path/to/model.gguf
@@ -50,8 +54,9 @@ python3 film/edit.py --live                           # adds the voices to your 
 
 ## In the game
 
-`./gradlew :mod:runClient -Pmodel=/path/to/model.gguf` starts a development client. Add `-Pvoice=/path/to/voice/folder` for natural voices.
+`./gradlew :mod:runClient -Pmodel=/path/to/model.gguf` starts a development client. Add `-Pvoice=/path/to/voice/folder` for natural voices, and `-Phearing=/path/to/parakeet.gguf` to speak to villagers yourself.
 
+- Hold **V** and speak to the nearest villager within 6 blocks; your words appear while you talk. The key can be changed in the game's controls.
 - `/talk <message>` speaks to the nearest villager within 6 blocks; the answer appears above its head as it is written, and in chat for everyone within 16 blocks
 - `/gossip <story>` tells the nearest villager a story, which six villagers in turn retell in their own way
 
@@ -82,7 +87,7 @@ For a quick show, build the village, start the storm and tell someone: `/talk A 
 
 The GPU is used for maps of 512×512 blocks (32 chunks) and larger.
 
-To play outside the development client, run `./gradlew gpuBundle`, add the flags in `build/gpu/jvm-flags.txt` to the game's JVM arguments, and set `model=` in `config/voxelflow.properties`. For natural voices, also add `-Dvoxelflow.voice=/path/to/voice/folder` to the JVM arguments.
+To play outside the development client, run `./gradlew gpuBundle`, add the flags in `build/gpu/jvm-flags.txt` to the game's JVM arguments, and set `model=` in `config/voxelflow.properties`. For natural voices, also add `-Dvoxelflow.voice=/path/to/voice/folder` to the JVM arguments, and `-Dvoxelflow.hearing=/path/to/parakeet.gguf` to speak to villagers.
 
 GPU memory for TornadoVM is capped at 4 GB. Larger models need a higher `-Dtornado.device.memory`.
 
@@ -157,6 +162,8 @@ About 4,000 is the most this machine can move at full speed, with some ticks alr
 
 A line of about three seconds typically takes 0.3 seconds to speak with the speech model, in the game on the same machine, and up to 1.4 when much else is going on, and 7 to 21 ms with the simple synthesiser.
 
+Writing down what a player says took 0.1 to 0.3 seconds in the game. On 62 short lines from eight synthetic voices, 304 of 308 words were right. Real voices have not been measured.
+
 ## Limitations
 
 - Only the open-air surface is mapped. Interiors, caves and water are not.
@@ -165,6 +172,8 @@ A line of about three seconds typically takes 0.3 seconds to speak with the spee
 - The language model does not decide whom to believe. It only puts the decision into words.
 - Warnings are sorted into storms, monsters and everything else by English keywords.
 - The speech model has one English voice. Villagers differ in pitch and speed, and unusual words may be mispronounced.
+- The microphone is only open while the key is held, and recordings stay in memory, except in a live take, which saves them with the film. The words are sent to the game's server like any other chat.
+- Villagers' voices from loudspeakers can reach the microphone. Headphones help.
 - Only players who have the mod installed hear the voices.
 - Replies are checked against a short list of unsuitable words, which will not catch everything.
 - Unloaded chunks count as blocked.

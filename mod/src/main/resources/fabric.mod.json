@@ -8,7 +8,7 @@
   "environment": "*",
   "entrypoints": {
     "main": ["io.github.kotselidis.voxelflow.mod.VoxelFlowMod"],
-    "client": ["io.github.kotselidis.voxelflow.mod.client.VillagerVoices"]
+    "client": ["io.github.kotselidis.voxelflow.mod.client.VillagerVoices", "io.github.kotselidis.voxelflow.mod.client.PlayerVoice"]
   },
   "mixins": ["voxelflow.mixins.json"],
   "depends": {
