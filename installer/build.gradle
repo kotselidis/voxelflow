@@ -1,0 +1,85 @@
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+
+plugins {
+    id 'java'
+}
+
+// Its tasks are used below.
+evaluationDependsOn(':mod')
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.fabricmc.net/' }
+}
+
+configurations {
+    fabricApi { transitive = false }
+    bundled
+    implementation.extendsFrom bundled
+}
+
+dependencies {
+    fabricApi "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    bundled 'com.google.code.gson:gson:2.13.2'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.13.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test { useJUnitPlatform() }
+
+// Runs on whatever Java the player already has.
+tasks.withType(JavaCompile).configureEach { options.release = 17 }
+
+def describe = { artifact, repository ->
+    def id = artifact.moduleVersion.id
+    def bytes = artifact.file.bytes
+    [name: artifact.file.name, size: bytes.length,
+     sha256: MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString(),
+     url: "$repository/${id.group.replace('.', '/')}/$id.name/$id.version/$artifact.file.name"]
+}
+
+tasks.register('contents') {
+    description = 'Lists what the installer downloads, with checksums.'
+    def out = layout.buildDirectory.dir('contents')
+    inputs.files(configurations.fabricApi, rootProject.configurations.tornado)
+    inputs.property 'versions', [version, minecraft_version, loader_version]
+    outputs.dir out
+    doLast {
+        def gpu = rootProject.configurations.tornado.resolvedConfiguration.resolvedArtifacts
+        new File(out.get().asFile, 'contents.json').text = JsonOutput.prettyPrint(JsonOutput.toJson([
+                version: project.version, minecraft: minecraft_version, loader: loader_version,
+                gpu: gpu.collect { describe(it, 'https://repo1.maven.org/maven2') },
+                mods: configurations.fabricApi.resolvedConfiguration.resolvedArtifacts.collect { describe(it, 'https://maven.fabricmc.net') }]))
+    }
+}
+
+processResources {
+    from tasks.named('contents')
+    from(project(':mod').tasks.named('jar')) { rename { 'voxelflow.jar' } }
+    from rootProject.file('logo/icon.png')
+}
+
+jar {
+    archiveBaseName = 'voxelflow-installer'
+    manifest { attributes 'Main-Class': 'io.github.kotselidis.voxelflow.installer.Main' }
+    from { configurations.bundled.collect { zipTree(it) } }
+    exclude 'META-INF/versions/**', 'META-INF/maven/**', '**/module-info.class'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+tasks.register('macApp', Exec) {
+    description = 'Packs the installer as a Mac disk image that needs no Java.'
+    dependsOn jar
+    def input = layout.buildDirectory.dir('app-input').get().asFile
+    def output = layout.buildDirectory.dir('app').get().asFile
+    doFirst {
+        delete input, output
+        copy { from jar.archiveFile; into input }
+    }
+    commandLine 'jpackage', '--type', 'dmg', '--name', 'VoxelFlow Installer', '--input', input, '--dest', output,
+            '--main-jar', jar.archiveFileName.get(), '--add-modules', 'java.base,java.desktop,java.net.http,jdk.crypto.ec,jdk.unsupported',
+            '--icon', rootProject.file('logo/icon.icns'),
+            // Disk images need a version that starts above zero.
+            '--app-version', version.startsWith('0.') ? '1' + version.substring(1) : version, '--mac-package-identifier', 'io.github.kotselidis.voxelflow.installer'
+}

@@ -7,7 +7,6 @@ import io.github.kotselidis.voxelflow.dialogue.JitllmDialogueModel;
 import io.github.kotselidis.voxelflow.dialogue.Outcome;
 import io.github.kotselidis.voxelflow.dialogue.Persona;
 import io.github.kotselidis.voxelflow.dialogue.ProperNames;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -15,12 +14,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.npc.villager.Villager;
 
-import java.io.IOException;
-import java.io.Reader;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
-import java.util.Properties;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 
@@ -47,8 +42,8 @@ public final class VillagerDialogue {
 
     /** Returns null when no model is configured or there is no GPU to run it. */
     static VillagerDialogue start(MinecraftServer server) {
-        String model = configuredModel();
-        if (model.isBlank()) {
+        String model = Settings.get("model");
+        if (model == null) {
             VoxelFlowMod.LOGGER.info("No dialogue model set in config/voxelflow.properties");
             return null;
         }
@@ -57,28 +52,6 @@ public final class VillagerDialogue {
             return null;
         }
         return new VillagerDialogue(server, () -> new JitllmDialogueModel(Path.of(model)));
-    }
-
-    private static String configuredModel() {
-        String override = System.getProperty("voxelflow.model");
-        if (override != null) {
-            return override;
-        }
-        Path file = FabricLoader.getInstance().getConfigDir().resolve("voxelflow.properties");
-        try {
-            if (Files.notExists(file)) {
-                Files.createDirectories(file.getParent());
-                Files.writeString(file, "# Path to a GGUF chat model for villager dialogue; empty turns it off.\nmodel=\n");
-            }
-            Properties properties = new Properties();
-            try (Reader in = Files.newBufferedReader(file)) {
-                properties.load(in);
-            }
-            return properties.getProperty("model", "").strip();
-        } catch (IOException e) {
-            VoxelFlowMod.LOGGER.error("Could not read {}", file, e);
-            return "";
-        }
     }
 
     /** The closest villager who is awake and within talking distance, or null. */

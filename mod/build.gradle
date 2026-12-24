@@ -67,6 +67,7 @@ dependencies {
 tasks.withType(JavaCompile).configureEach { options.release = 25 }
 
 processResources {
+    from(rootProject.file('logo/icon.png')) { into 'assets/voxelflow' }
     def props = [version: project.version]
     inputs.properties props
     filesMatching('fabric.mod.json') { expand props }

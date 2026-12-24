@@ -3,6 +3,7 @@ package io.github.kotselidis.voxelflow.mod.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.kotselidis.voxelflow.dialogue.DialogueService;
 import io.github.kotselidis.voxelflow.dialogue.ProperNames;
+import io.github.kotselidis.voxelflow.mod.Settings;
 import io.github.kotselidis.voxelflow.voice.Hearing;
 import io.github.kotselidis.voxelflow.voice.Microphone;
 import io.github.kotselidis.voxelflow.voice.SystemMicrophone;
@@ -39,7 +40,7 @@ public final class PlayerVoice implements ClientModInitializer {
     }
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voxelflow");
-    private static final String MODEL = System.getProperty("voxelflow.hearing");
+    private static final String MODEL = Settings.get("hearing");
     private static final int UPDATE_MILLIS = 250;
     /** People let go of the key a little early. */
     private static final int TAIL_MILLIS = 200;

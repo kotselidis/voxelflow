@@ -2,6 +2,7 @@ package io.github.kotselidis.voxelflow.mod.client;
 
 import io.github.kotselidis.voxelflow.GpuRuntime;
 import io.github.kotselidis.voxelflow.mod.Speech;
+import io.github.kotselidis.voxelflow.mod.Settings;
 import io.github.kotselidis.voxelflow.voice.ModelVoice;
 import io.github.kotselidis.voxelflow.voice.Speaker;
 import io.github.kotselidis.voxelflow.voice.SpeechSynthesiser;
@@ -31,7 +32,7 @@ public final class VillagerVoices implements ClientModInitializer {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voxelflow");
     private static final int MOST_AT_ONCE = 10;
-    private static final String MODEL = System.getProperty("voxelflow.voice");
+    private static final String MODEL = Settings.get("voice");
     private static volatile Listener listener;
 
     private final List<VoiceSound> playing = new ArrayList<>();

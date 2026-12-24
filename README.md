@@ -1,3 +1,5 @@
+<img src="logo/logo.svg" width="128" alt="VoxelFlow logo: a whirlwind of blocks">
+
 # VoxelFlow
 
 Crowds and conversation for voxel worlds, in Java, running on the GPU through [TornadoVM](https://github.com/beehive-lab/TornadoVM).
@@ -17,10 +19,23 @@ Crowds and conversation for voxel worlds, in Java, running on the GPU through [T
 - `core`: the flow-field solvers. No Minecraft dependency.
 - `dialogue`: villager personas, memory and the language model. No Minecraft dependency.
 - `trust`: the networks that learn whom to believe. No Minecraft dependency.
-- `voice`: speaking and listening. No Minecraft dependency.
+- `voice`: speaking and listening.
+- `installer`: adds the mod to the Minecraft launcher.
+- `logo`: the logo, drawn by `draw.py`. No Minecraft dependency.
 - `mod`: a Fabric mod for Minecraft Java Edition 26.4.1.
 
 Distances are integers with a single correct answer, so the CPU and GPU solvers return identical fields.
+
+## Install
+
+For Macs with Apple silicon and Minecraft: Java Edition 26.4.1. Start the Minecraft launcher once, close it, and run the installer. It adds a VoxelFlow profile with its own game folder, so other profiles, mods and worlds are left alone. You choose which models to download: conversation (1.7 GB), voices (20 MB) and microphone (178 MB). Every download is checked, and one that was interrupted continues where it stopped.
+
+```
+./gradlew :installer:macApp   # installer/build/app: a disk image that needs no Java
+./gradlew :installer:jar      # installer/build/libs: the same as a jar, also for the command line with --install or --remove
+```
+
+The disk image is not signed, so macOS asks for confirmation in System Settings, under Privacy & Security, the first time it is opened. Removing VoxelFlow keeps its worlds and settings. If the microphone stays silent, macOS may not let the launcher use it.
 
 ## Requirements
 
@@ -87,7 +102,7 @@ For a quick show, build the village, start the storm and tell someone: `/talk A 
 
 The GPU is used for maps of 512×512 blocks (32 chunks) and larger.
 
-To play outside the development client, run `./gradlew gpuBundle`, add the flags in `build/gpu/jvm-flags.txt` to the game's JVM arguments, and set `model=` in `config/voxelflow.properties`. For natural voices, also add `-Dvoxelflow.voice=/path/to/voice/folder` to the JVM arguments, and `-Dvoxelflow.hearing=/path/to/parakeet.gguf` to speak to villagers.
+To set up another launcher by hand, run `./gradlew gpuBundle` and add the flags in `build/gpu/jvm-flags.txt` to the game's JVM arguments. The models are set in `config/voxelflow.properties`: `model=` for conversation, `voice=` for the folder with the speech model, and `hearing=` for speech recognition.
 
 GPU memory for TornadoVM is capped at 4 GB. Larger models need a higher `-Dtornado.device.memory`.
 

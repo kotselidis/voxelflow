@@ -5,6 +5,7 @@
   "name": "VoxelFlow",
   "description": "Crowds that move along flow fields solved on the GPU.",
   "authors": ["Christos Kotselidis"],
+  "icon": "assets/voxelflow/icon.png",
   "environment": "*",
   "entrypoints": {
     "main": ["io.github.kotselidis.voxelflow.mod.VoxelFlowMod"],
