@@ -51,6 +51,10 @@ public final class FrameRecorder implements AutoCloseable {
         return ((heldAt != 0 ? heldAt : System.nanoTime()) - start) / 1e9;
     }
 
+    boolean isHeld() {
+        return heldAt != 0;
+    }
+
     /** Leaves out everything until {@link #resume}. */
     void hold() {
         heldAt = System.nanoTime();

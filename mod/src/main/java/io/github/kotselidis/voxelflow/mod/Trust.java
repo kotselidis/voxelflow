@@ -116,6 +116,11 @@ public final class Trust implements AutoCloseable {
         return Judgement.believes(experiences(villager), isTrusting(villager), minds.get(villager.getUUID()), warning);
     }
 
+    /** From 0, surely a lie, to 1, surely true. */
+    public double belief(Villager villager, Warning warning) {
+        return Judgement.belief(experiences(villager), isTrusting(villager), minds.get(villager.getUUID()), warning);
+    }
+
     /** Whether this villager goes by its own trained network. */
     public boolean hasLearned(Villager villager) {
         return minds.containsKey(villager.getUUID());

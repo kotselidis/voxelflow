@@ -57,7 +57,12 @@ final class SpeechBubbles {
 
     /** A finished line, shown long enough to read. */
     void say(LivingEntity speaker, String text) {
-        show(speaker, text, 40 + text.length() * 3 / 2);
+        show(speaker, text, readingTicks(text));
+        Speech.speak(speaker, text);
+    }
+
+    static int readingTicks(String text) {
+        return 40 + text.length() * 3 / 2;
     }
 
     private void show(LivingEntity speaker, String text, int ticks) {

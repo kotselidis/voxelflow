@@ -136,6 +136,12 @@ public final class VillagerDialogue {
         return true;
     }
 
+    /** Has a villager make up its own version of a story. Returns null when it cannot right now. */
+    CompletableFuture<String> retell(Villager villager, int step, String heard) {
+        CompletableFuture<String> told = service.retell(villager.getUUID(), step, heard);
+        return told == null ? null : told.thenApplyAsync(text -> text, server::execute);
+    }
+
     static void say(LivingEntity source, String line) {
         for (ServerPlayer player : ((ServerLevel) source.level()).players()) {
             if (player.distanceToSqr(source) <= HEARING_DISTANCE * HEARING_DISTANCE) {

@@ -8,8 +8,10 @@ import io.github.kotselidis.voxelflow.GpuRuntime;
 import io.github.kotselidis.voxelflow.Terrain;
 import io.github.kotselidis.voxelflow.dialogue.Action;
 import io.github.kotselidis.voxelflow.dialogue.DialogueModel;
+import io.github.kotselidis.voxelflow.dialogue.Gossip;
 import io.github.kotselidis.voxelflow.mod.Crowd;
 import io.github.kotselidis.voxelflow.mod.Names;
+import io.github.kotselidis.voxelflow.mod.Rumours;
 import io.github.kotselidis.voxelflow.mod.Trust;
 import io.github.kotselidis.voxelflow.mod.VillagerDialogue;
 import io.github.kotselidis.voxelflow.mod.VoxelFlowMod;
@@ -34,6 +36,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -219,8 +222,9 @@ public class VoxelFlowGameTests {
         helper.succeedWhen(() -> {
             pause();
             boolean atHome = villager.distanceToSqr(home.getX() + 0.5, home.getY(), home.getZ() + 0.5) < 18;
-            if (step.get() == -1 && !helper.getLevel().isRaining()) {
-                dialogue.talk(liar, villager, "A storm!");
+            if (step.get() == -1 && !helper.getLevel().isRaining() && villager.tickCount > 20
+                    && villager.getBrain().hasMemoryValue(MemoryModuleType.HOME)) {
+                reply.set(dialogue.talk(liar, villager, "A storm!"));
                 step.set(0);
             }
             if (step.get() == 0 && atHome) {
@@ -247,7 +251,8 @@ public class VoxelFlowGameTests {
                 step.set(5);
             }
             helper.assertTrue(step.get() == 5 && Trust.falseAlarms(villager, liar) == 0 && atHome,
-                    "stuck at " + step.get() + ", false alarms " + Trust.falseAlarms(villager, liar));
+                    "stuck at " + step.get() + ", false alarms " + Trust.falseAlarms(villager, liar)
+                            + ", last reply " + (reply.get() == null ? null : reply.get().getNow("none yet")));
             helper.getLevel().getServer().setWeatherParameters(6000, 0, false, false);
         });
     }
@@ -380,6 +385,29 @@ public class VoxelFlowGameTests {
                 return action;
             }
         };
+    }
+
+    @GameTest(maxTicks = 6000, skyAccess = true)
+    public void aStoryGrowsFromVillagerToVillagerAndComesBack(GameTestHelper helper) {
+        floor(helper);
+        Villager origin = helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 1, 1, 1);
+        Villager first = helper.spawn(EntityTypes.VILLAGER, 2, 1, 1);
+        for (int i = 0; i < 6; i++) {
+            helper.spawn(EntityTypes.VILLAGER, 2 + i % 3 * 2, 1, 4 + i / 3 * 2);
+        }
+        VillagerDialogue dialogue = new VillagerDialogue(helper.getLevel().getServer(),
+                () -> (instructions, turns) -> turns.getLast().replaceFirst("!*$", "") + "!".repeat(1 + (int) turns.getLast().chars().filter(c -> c == '!').count()));
+        List<Rumours.Telling> told = new ArrayList<>();
+        VoxelFlowMod.rumours().onTelling(told::add);
+        VoxelFlowMod.rumours().start(dialogue, origin, first, "A frog");
+        helper.succeedWhen(() -> {
+            pause();
+            helper.assertTrue(!told.isEmpty() && told.getLast().listener() == origin, "still going round: " + told.size());
+            helper.assertTrue(told.getFirst().teller() == first, "started elsewhere");
+            helper.assertTrue(told.getLast().text().equals("A frog" + "!".repeat(told.size())), told.getLast().text());
+            helper.assertTrue(told.stream().map(Rumours.Telling::teller).distinct().count() == told.size(), "told twice");
+            helper.assertTrue(told.size() == Gossip.RETELLINGS, "gave up after " + told.size());
+        });
     }
 
     /** Runs only with -Pmodel, since it needs a GPU and a model file. */

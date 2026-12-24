@@ -7,7 +7,8 @@
   "authors": ["Christos Kotselidis"],
   "environment": "*",
   "entrypoints": {
-    "main": ["io.github.kotselidis.voxelflow.mod.VoxelFlowMod"]
+    "main": ["io.github.kotselidis.voxelflow.mod.VoxelFlowMod"],
+    "client": ["io.github.kotselidis.voxelflow.mod.client.VillagerVoices"]
   },
   "mixins": ["voxelflow.mixins.json"],
   "depends": {

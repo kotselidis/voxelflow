@@ -146,6 +146,17 @@ final class Errands {
         }
     }
 
+    /** Sends a villager over to someone; {@code arrived} runs once it is close enough to talk. */
+    void visit(Villager villager, LivingEntity other, int ticks, Runnable arrived) {
+        start(villager, new Errand(other, null, 3, WALK, villager.tickCount + ticks, false, new Once(arrived)));
+    }
+
+    /** Whether a villager is running for cover or already there. */
+    boolean isHiding(Villager villager) {
+        Errand errand = errands.get(villager);
+        return errand != null && errand.hide;
+    }
+
     Outcome perform(Action action, Villager villager, LivingEntity speaker, String message, Voice voice) {
         if (action == Action.NONE || !villager.isAlive() || villager.isRemoved()
                 || !speaker.isAlive() || speaker.level() != villager.level()) {

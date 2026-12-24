@@ -1,6 +1,5 @@
 package io.github.kotselidis.voxelflow.mod.test;
 
-import com.google.gson.GsonBuilder;
 import io.github.kotselidis.voxelflow.dialogue.Persona;
 import io.github.kotselidis.voxelflow.mod.Trust;
 import io.github.kotselidis.voxelflow.mod.VoxelFlowMod;
@@ -11,6 +10,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LightningBolt;
@@ -20,18 +20,19 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * A great crowd, a false alarm, the village's answer to the next one, the storm that proves it true, and what the
@@ -46,9 +47,6 @@ public class StoryRun extends FilmScene {
     private static final List<ResourceKey<VillagerProfession>> TRADES = List.of(
             VillagerProfession.FARMER, VillagerProfession.LIBRARIAN, VillagerProfession.BUTCHER, VillagerProfession.CLERIC,
             VillagerProfession.MASON, VillagerProfession.SHEPHERD, VillagerProfession.FISHERMAN);
-
-    private final List<Map<String, Object>> events = new ArrayList<>();
-    private FrameRecorder recorder;
 
     public StoryRun() {
         super("story");
@@ -75,6 +73,8 @@ public class StoryRun extends FilmScene {
         sleep(4);
 
         Path folder = Path.of("film").toAbsolutePath();
+        volume(0);
+        recordVoices(folder.resolve("voices"));
         Path clean = folder.resolve("story.mp4");
         try (FrameRecorder r = new FrameRecorder(clean)) {
             recorder = r;
@@ -99,8 +99,18 @@ public class StoryRun extends FilmScene {
             event("village");
             cut(wide, view(4, 13, 25, 0, 1, 0), 6);
             sleep(5.5);
+            rumour(hero);
+            recorder.hold();
+            command("voxelflow stop");
+            scatter();
+            place(hero);
             clearView(hero);
-            cut(view(2.5, 2.6, 10, 0, 1.6, 1), view(1.2, 1.9, 5, 0, 1.75, 1), 3);
+            View near = view(2.5, 2.6, 10, 0, 1.6, 1);
+            cut(near, near, 1);
+            sleep(1);
+            recorder.resume();
+            event("first warning");
+            cut(near, view(1.2, 1.9, 5, 0, 1.75, 1), 3);
             sleep(3);
             long warned = System.nanoTime();
             warn(hero, LIE);
@@ -113,6 +123,7 @@ public class StoryRun extends FilmScene {
             logOutside();
 
             recorder.hold();
+            command("voxelflow trust show");
             // From the end of the road, everyone comes towards the camera.
             move(centre.x + 26, centre.y, centre.z, 90, 0);
             cut(view(39, 5, 0, 20, 1.4, 0), view(35.5, 3.4, 0, 20, 1.8, 0), 12);
@@ -195,6 +206,7 @@ public class StoryRun extends FilmScene {
 
             recorder.hold();
             logOutside();
+            command("voxelflow trust hide");
             command("time set 12500");
             sleep(2);
             recorder.resume();
@@ -205,6 +217,42 @@ public class StoryRun extends FilmScene {
         }
         write(folder.resolve("story.json"));
         logOutside();
+    }
+
+    /** Follows a story through the village in one unbroken shot. */
+    private void rumour(Villager first) {
+        String story = "I saw a zombie by the river.";
+        CompletableFuture<Void> back = new CompletableFuture<>();
+        AtomicReference<Entity> shown = new AtomicReference<>(mc.level.getEntity(first.getId()));
+        onServer(server -> {
+            VoxelFlowMod.rumours().onTelling(t -> {
+                event("telling", "step", t.step(), "text", t.text());
+                LOGGER.info("Telling {}: {}", t.step(), t.text());
+                if (t.listener() instanceof Villager) {
+                    CompletableFuture.delayedExecutor(1600, TimeUnit.MILLISECONDS)
+                            .execute(() -> shown.set(mc.level.getEntity(t.listener().getId())));
+                } else {
+                    back.complete(null);
+                }
+            });
+            return null;
+        });
+        release();
+        follow(() -> shown.get().position(), new Vec3(0.9, 1.1, 4.6));
+        sleep(1.5);
+        event("voices", "model", System.getProperty("voxelflow.voice") != null);
+        event("rumour", "text", story);
+        onServer(server -> {
+            VoxelFlowMod.rumours().start(VoxelFlowMod.dialogue(), player(server), first, story);
+            return null;
+        });
+        try {
+            back.get(100, TimeUnit.SECONDS);
+        } catch (InterruptedException | ExecutionException | TimeoutException e) {
+            LOGGER.error("The story never came back", e);
+        }
+        sleep(4.5);
+        event("rumour over");
     }
 
     /** Comes in from all sides, on one shared flow field. */
@@ -336,23 +384,5 @@ public class StoryRun extends FilmScene {
         event("reply", "text", reply.join(), "seconds", (System.nanoTime() - said) / 1e9);
         sleep(2.4);
         release();
-    }
-
-    private void event(String what, Object... details) {
-        Map<String, Object> event = new LinkedHashMap<>();
-        event.put("at", recorder.seconds());
-        event.put("what", what);
-        for (int i = 0; i < details.length; i += 2) {
-            event.put((String) details[i], details[i + 1]);
-        }
-        events.add(event);
-    }
-
-    private void write(Path file) {
-        try {
-            Files.writeString(file, new GsonBuilder().setPrettyPrinting().create().toJson(events));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 }

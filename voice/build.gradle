@@ -1,0 +1,33 @@
+plugins {
+    id 'java-library'
+}
+
+repositories { mavenCentral() }
+
+dependencies {
+    implementation project(':core')
+    implementation "com.qxotic:jinfer-inflect2:${jinfer_version}"
+    // On the module path at run time, when there is a GPU.
+    compileOnly "io.github.beehive-lab:tornado-api:${tornado_version}"
+    testCompileOnly "io.github.beehive-lab:tornado-api:${tornado_version}"
+    testImplementation project(':core')
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach { options.release = 25 }
+
+test {
+    useJUnitPlatform()
+    jvmArgs rootProject.tornadoArgs
+}
+
+tasks.register('trySpeech', JavaExec) {
+    description = 'Speaks a few lines into build/speech and times them.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.kotselidis.voxelflow.voice.SampleSpeech'
+    jvmArgs rootProject.tornadoArgs
+    args layout.buildDirectory.dir('speech').get().asFile
+    if (project.hasProperty('voice')) args project.property('voice')
+}

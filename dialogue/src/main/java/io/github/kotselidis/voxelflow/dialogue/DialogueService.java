@@ -99,6 +99,21 @@ public final class DialogueService implements AutoCloseable {
                 .whenComplete((reply, error) -> busy.remove(villager));
     }
 
+    /**
+     * Lets a villager make a story its own before passing it on.
+     *
+     * @param step how often the story has been retold already
+     * @return the new version, or null when the villager or the queue is busy
+     */
+    public CompletableFuture<String> retell(UUID villager, int step, String heard) {
+        if (closed || busy.size() >= MAX_REMARKS || !busy.add(villager)) {
+            return null;
+        }
+        String story = clean(heard, MAX_MESSAGE);
+        return model.thenApplyAsync(m -> Gossip.tidy(m.reply(Gossip.INSTRUCTIONS, Gossip.turns(step, story)), story), executor)
+                .whenComplete((told, error) -> busy.remove(villager));
+    }
+
     private String reply(UUID villager, Persona persona, String surroundings, String said, Outcome outcome,
                          Consumer<String> progress) {
         return answer(villager, persona, "(" + surroundings + ") The traveller says: \"" + said + "\"", outcome, progress);

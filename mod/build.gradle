@@ -18,6 +18,7 @@ loom {
         configureEach {
             vmArgs rootProject.tornadoArgs
             if (project.hasProperty('model')) vmArg "-Dvoxelflow.model=${project.property('model')}"
+            if (project.hasProperty('voice')) vmArg "-Dvoxelflow.voice=${project.property('voice')}"
             // Fabric hides everything outside the game and its mods unless told otherwise.
             if (rootProject.tornadoJars) vmArg "-Dfabric.systemLibraries=${rootProject.tornadoJars.join(File.pathSeparator)}"
         }
@@ -36,7 +37,8 @@ loom {
             vmArg "-Dvoxelflow.scene=${project.findProperty('scene') ?: 'storm'}"
             // Twice as many pixels in each direction on a high-density display.
             if (project.findProperty('scene') == 'film') programArgs '--width', '960', '--height', '540'
-            if (project.findProperty('scene') == 'story') programArgs '--width', '1280', '--height', '720'
+            if (project.hasProperty('rehearse')) vmArg '-Dvoxelflow.rehearse=true'
+            if (project.findProperty('scene') in ['story', 'live']) programArgs '--width', '1280', '--height', '720'
             runDir 'build/demo'
         }
     }
@@ -52,9 +54,13 @@ dependencies {
     include project(':dialogue')
     implementation project(':trust')
     include project(':trust')
+    implementation project(':voice')
+    include project(':voice')
     include "ai.beestream:jitnn-core:${jitnn_version}"
     include "ai.beestream:jitnn-nn:${jitnn_version}"
     include "io.github.beehive-lab:jitllm:${jitllm_version}"
+    ['jinfer-inflect2', 'jinfer-chat', 'jinfer-kernels', 'jinfer-codecs', 'jinfer-cache', 'jinfer-core', 'jinfer-jinja',
+     'jota-memory', 'jota-core', 'gguf', 'toknroll-core', 'jam-core', 'json'].each { include "com.qxotic:$it:${jinfer_version}" }
 }
 
 tasks.withType(JavaCompile).configureEach { options.release = 25 }

@@ -35,6 +35,8 @@ public final class VoxelFlowMod implements ModInitializer {
     private static Errands errands;
     private static Trust trust;
     private static VillagerDialogue dialogue;
+    private static Rumours rumours;
+    private static TrustMarkers markers;
 
     /** The running server's crowds. */
     public static CrowdManager crowds() {
@@ -58,6 +60,11 @@ public final class VoxelFlowMod implements ModInitializer {
         return trust;
     }
 
+    /** Stories going round on the running server. */
+    public static Rumours rumours() {
+        return rumours;
+    }
+
     /** The running server's villager dialogue, or null when it is off. */
     public static VillagerDialogue dialogue() {
         return dialogue;
@@ -67,6 +74,7 @@ public final class VoxelFlowMod implements ModInitializer {
     public void onInitialize() {
         Names.register();
         Trust.register();
+        Speech.register();
         LOGGER.info("GPU flow fields {}", GpuRuntime.isAvailable() ? "available" : "unavailable, using the CPU");
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             crowds = new CrowdManager();
@@ -74,10 +82,13 @@ public final class VoxelFlowMod implements ModInitializer {
             trust = new Trust();
             errands = new Errands(crowds, bubbles, trust);
             dialogue = VillagerDialogue.start(server);
+            rumours = new Rumours(errands, bubbles);
+            markers = new TrustMarkers(trust);
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             crowds.close();
             bubbles.close();
+            markers.close();
             trust.close();
             if (dialogue != null) {
                 dialogue.close();
@@ -87,12 +98,17 @@ public final class VoxelFlowMod implements ModInitializer {
         ServerTickEvents.END_LEVEL_TICK.register(level -> {
             crowds.tick(level);
             errands.tick(level);
+            rumours.tick(level);
             bubbles.tick(level);
+            markers.tick(level);
         });
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> {
             dispatcher.register(Commands.literal("talk")
                     .then(Commands.argument("message", StringArgument.greedyString())
                             .executes(c -> talk(c.getSource(), StringArgument.getString(c, "message")))));
+            dispatcher.register(Commands.literal("gossip")
+                    .then(Commands.argument("story", StringArgument.greedyString())
+                            .executes(c -> gossip(c.getSource(), StringArgument.getString(c, "story")))));
             dispatcher.register(Commands.literal("voxelflow")
                         .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                         .then(Commands.literal("gather")
@@ -102,7 +118,9 @@ public final class VoxelFlowMod implements ModInitializer {
                                                 IntegerArgument.getInteger(c, "chunks")))))
                         .then(Commands.literal("demo").executes(c -> demo(c.getSource()))
                                 .then(Commands.literal("storm").executes(c -> storm(c.getSource()))))
-                        .then(Commands.literal("trust").executes(c -> trust(c.getSource())))
+                        .then(Commands.literal("trust").executes(c -> trust(c.getSource()))
+                                .then(Commands.literal("show").executes(c -> show(c.getSource())))
+                                .then(Commands.literal("hide").executes(c -> hide(c.getSource()))))
                         .then(Commands.literal("stop").executes(c -> stop(c.getSource()))));
         });
     }
@@ -151,6 +169,32 @@ public final class VoxelFlowMod implements ModInitializer {
         return 1;
     }
 
+    private static int gossip(CommandSourceStack source, String story) throws CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        Villager villager = VillagerDialogue.listener(player);
+        if (dialogue == null || villager == null || story.length() > DialogueService.MAX_MESSAGE) {
+            source.sendFailure(Component.literal(dialogue == null ? "Villagers have nothing to say on this server"
+                    : villager == null ? "No villager is close enough to hear you"
+                    : "Keep it under " + DialogueService.MAX_MESSAGE + " characters"));
+            return 0;
+        }
+        VillagerDialogue.say(player, "<" + player.getPlainTextName() + "> " + story);
+        rumours.start(dialogue, player, villager, story);
+        return 1;
+    }
+
+    private static int show(CommandSourceStack source) throws CommandSyntaxException {
+        markers.show(source.getPlayerOrException());
+        source.sendSuccess(() -> Component.literal("Showing who would believe you about storms and monsters"), false);
+        return 1;
+    }
+
+    private static int hide(CommandSourceStack source) {
+        markers.close();
+        source.sendSuccess(() -> Component.literal("Hidden"), false);
+        return 1;
+    }
+
     private static int demo(CommandSourceStack source) {
         BlockPos centre = BlockPos.containing(source.getPosition());
         if (!DemoVillage.build(source.getLevel(), centre)) {
@@ -183,6 +227,7 @@ public final class VoxelFlowMod implements ModInitializer {
     private static int stop(CommandSourceStack source) {
         crowds.stop(source.getLevel());
         errands.stop(source.getLevel());
+        rumours.stop(source.getLevel());
         source.sendSuccess(() -> Component.literal("Stopped"), true);
         return 1;
     }

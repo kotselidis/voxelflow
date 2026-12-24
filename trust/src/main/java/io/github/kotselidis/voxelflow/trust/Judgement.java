@@ -12,11 +12,16 @@ public final class Judgement {
      * goes by simple rules: most villagers are fooled once, a trusting one twice, until a warning proves true.
      */
     public static boolean believes(List<Experience> known, boolean trusting, Mind mind, Warning now) {
+        return belief(known, trusting, mind, now) >= 0.5;
+    }
+
+    /** As {@link #believes}, from 0, surely a lie, to 1, surely true. */
+    public static double belief(List<Experience> known, boolean trusting, Mind mind, Warning now) {
         if (known.stream().noneMatch(e -> !e.wasTrue() && e.warning().speaker().equals(now.speaker()))) {
-            return true;
+            return 1;
         }
         if (mind != null) {
-            return mind.belief(now) >= 0.5;
+            return mind.belief(now);
         }
         int lies = 0;
         for (Experience e : known) {
@@ -24,6 +29,6 @@ public final class Judgement {
                 lies = e.wasTrue() ? 0 : lies + 1;
             }
         }
-        return lies <= (trusting ? 1 : 0);
+        return lies <= (trusting ? 1 : 0) ? 1 : 0;
     }
 }

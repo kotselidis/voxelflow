@@ -22,7 +22,7 @@ def jvmFlags = { files ->
      "-Dtornado.device.memory=${findProperty('gpuMemory') ?: '4GB'}"]
 }
 ext.tornadoJars = configurations.tornado.files
-ext.tornadoArgs = tornadoJars ? jvmFlags(tornadoJars) : []
+ext.tornadoArgs = tornadoJars ? jvmFlags(tornadoJars) : ['--add-modules', 'jdk.incubator.vector', '--enable-native-access=ALL-UNNAMED']
 
 tasks.register('gpuBundle', Sync) {
     description = 'Collects the TornadoVM jars and the JVM flags for running the mod outside Gradle.'

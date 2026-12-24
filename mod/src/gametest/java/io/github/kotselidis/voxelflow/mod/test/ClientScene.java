@@ -31,7 +31,7 @@ import java.util.function.Function;
 /** Something played in a real client that logs what it measures, then quits. */
 abstract class ClientScene implements ClientModInitializer {
     static final Logger LOGGER = LoggerFactory.getLogger("voxelflow-demo");
-    private static final int GIVE_UP_SECONDS = 600;
+    private static final int GIVE_UP_SECONDS = 900;
 
     final Minecraft mc = Minecraft.getInstance();
     private final String name;
@@ -46,6 +46,10 @@ abstract class ClientScene implements ClientModInitializer {
     }
 
     abstract void play();
+
+    int giveUpSeconds() {
+        return GIVE_UP_SECONDS;
+    }
 
     @Override
     public void onInitializeClient() {
@@ -68,9 +72,9 @@ abstract class ClientScene implements ClientModInitializer {
             }
         });
         Thread.ofPlatform().daemon().start(() -> {
-            sleep(GIVE_UP_SECONDS);
+            sleep(giveUpSeconds());
             if (!finished) {
-                LOGGER.error("Gave up after {} seconds", GIVE_UP_SECONDS);
+                LOGGER.error("Gave up after {} seconds", giveUpSeconds());
                 mc.execute(mc::stop);
             }
         });

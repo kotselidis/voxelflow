@@ -1,10 +1,14 @@
 package io.github.kotselidis.voxelflow.mod.test;
 
+import com.google.gson.GsonBuilder;
 import io.github.kotselidis.voxelflow.mod.VoxelFlowMod;
+import io.github.kotselidis.voxelflow.mod.client.VillagerVoices;
+import io.github.kotselidis.voxelflow.voice.WavFile;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
@@ -17,15 +21,21 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.DoubleFunction;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /** Films the demo village with a moving camera and nothing else on screen. Needs ffmpeg. */
 abstract class FilmScene extends ClientScene {
@@ -49,6 +59,8 @@ abstract class FilmScene extends ClientScene {
     private Shot running;
     private int age;
     Vec3 centre;
+    final List<Map<String, Object>> events = new ArrayList<>();
+    FrameRecorder recorder;
 
     FilmScene(String name) {
         super(name);
@@ -104,12 +116,20 @@ abstract class FilmScene extends ClientScene {
                 (int) Math.floor(centre.z + z)).getY() + 1 - centre.y);
     }
 
+    /** Whether the script holds the camera, and not a player. */
+    boolean isDirected() {
+        return true;
+    }
+
     private void settle() {
         command("gamerule spawn_mobs false");
         command("gamerule advance_time false");
         command("time set 9000");
         command("voxelflow demo");
         sleep(3);
+        if (!isDirected()) {
+            return;
+        }
         ClientTickEvents.END_CLIENT_TICK.register(client -> moveCamera());
         onServer(server -> {
             player(server).setGameMode(GameType.SPECTATOR);
@@ -248,6 +268,17 @@ abstract class FilmScene extends ClientScene {
         shot = new Shot(t -> from.towards(to, t * t * (3 - 2 * t)), (int) (seconds * 20));
     }
 
+    /** Glides after whoever {@code target} names, without a cut, until the next {@link #cut}. */
+    void follow(Supplier<Vec3> target, Vec3 offset) {
+        View[] now = new View[1];
+        shot = new Shot(t -> {
+            Vec3 at = target.get().add(0, 1.7, 0);
+            View wanted = new View(at.add(offset), at);
+            now[0] = now[0] == null ? wanted : now[0].towards(wanted, 0.07);
+            return now[0];
+        }, 1);
+    }
+
     /** Moves once per tick; the game itself smooths the steps in between. */
     private void moveCamera() {
         Shot next = shot;
@@ -280,6 +311,65 @@ abstract class FilmScene extends ClientScene {
         Entity current = mc.getCameraEntity();
         if (current != camera) {
             mc.setCameraEntity(camera);
+        }
+    }
+
+    /** Keeps everything the villagers say while filming, as heard from the camera, next to the film. */
+    void recordVoices(Path folder) {
+        try {
+            if (Files.exists(folder)) {
+                try (Stream<Path> old = Files.list(folder)) {
+                    for (Path p : old.filter(p -> p.toString().endsWith(".wav")).toList()) {
+                        Files.delete(p);
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        AtomicInteger count = new AtomicInteger();
+        VillagerVoices.listen((speaker, text, samples, millis) -> {
+            if (recorder == null || recorder.isHeld()) {
+                return;
+            }
+            Entity ear = mc.getCameraEntity();
+            Vec3 way = speaker.getEyePosition().subtract(ear.getEyePosition());
+            double right = Math.toRadians(ear.getYRot());
+            double pan = way.length() < 0.5 ? 0 : (-way.x * Math.cos(right) - way.z * Math.sin(right)) / way.length();
+            String name = count.getAndIncrement() + ".wav";
+            event("voice", "file", folder.getFileName() + "/" + name, "text", text, "distance", way.length(), "pan", pan,
+                    "speaker", speaker.getId(), "ms", millis);
+            Thread.ofVirtual().start(() -> {
+                try {
+                    WavFile.write(folder.resolve(name), samples);
+                } catch (IOException e) {
+                    LOGGER.error("Could not keep a voice", e);
+                }
+            });
+        });
+    }
+
+    void volume(double master) {
+        mc.execute(() -> mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(master));
+    }
+
+    void event(String what, Object... details) {
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("at", recorder.seconds());
+        event.put("what", what);
+        for (int i = 0; i < details.length; i += 2) {
+            event.put((String) details[i], details[i + 1]);
+        }
+        synchronized (events) {
+            events.add(event);
+        }
+    }
+
+    void write(Path file) {
+        try {
+            Files.writeString(file, new GsonBuilder().setPrettyPrinting().create().toJson(events));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 }
