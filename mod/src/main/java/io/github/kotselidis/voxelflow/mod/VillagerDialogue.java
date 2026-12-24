@@ -6,6 +6,7 @@ import io.github.kotselidis.voxelflow.dialogue.DialogueService;
 import io.github.kotselidis.voxelflow.dialogue.JitllmDialogueModel;
 import io.github.kotselidis.voxelflow.dialogue.Outcome;
 import io.github.kotselidis.voxelflow.dialogue.Persona;
+import io.github.kotselidis.voxelflow.dialogue.ProperNames;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -89,7 +90,8 @@ public final class VillagerDialogue {
     }
 
     /** Returns null when the villager or the queue is busy; otherwise the reply, once it has been spoken. */
-    public CompletableFuture<String> talk(LivingEntity speaker, Villager villager, String message) {
+    public CompletableFuture<String> talk(LivingEntity speaker, Villager villager, String typed) {
+        String message = ProperNames.restore(typed);
         Persona persona = Persona.of(villager.getUUID(), Names.of(villager), trade(villager));
         CompletableFuture<String> reply = service.ask(villager.getUUID(), persona, surroundings(villager), message,
                 action -> CompletableFuture.supplyAsync(

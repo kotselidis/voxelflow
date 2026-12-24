@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 public record Warning(UUID speaker, Topic topic, boolean raining, boolean dark) {
     /** What the danger is said to be. */
     public enum Topic {
-        STORM("storm|thunder|lightning|rain|weather|tempest"),
+        STORM("storm|thunder|lightning|rain|weather|tempest|tornado|hurricane"),
         MONSTER("zombie|monster|skeleton|creeper|spider|witch|pillager|raid|bandit|attack|enem|wol[fv]|undead|husk"),
         OTHER("");
 

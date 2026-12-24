@@ -46,7 +46,13 @@ final class Pronunciation {
     private Pronunciation() {
     }
 
+    /** Spells out what is written unlike it sounds. */
+    static String spokenForm(String text) {
+        return text.replace("TornadoVM", "Tornado vee em");
+    }
+
     static String of(String text) {
+        text = spokenForm(text);
         StringBuilder all = new StringBuilder();
         StringBuilder word = new StringBuilder();
         for (char c : (text.toLowerCase(Locale.ROOT).replace('\u2019', '\'') + " ").toCharArray()) {

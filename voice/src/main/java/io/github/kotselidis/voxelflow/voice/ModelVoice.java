@@ -52,7 +52,7 @@ public final class ModelVoice implements Voice {
         double shift = speaker.shift();
         double speed = Math.clamp(speaker.pace() / shift, MIN_SPEED, MAX_SPEED);
         List<float[]> parts = new ArrayList<>();
-        model.seed(Float.floatToIntBits(speaker.pitch())).speak(state, text, SpeechOptions.speed(speed), (Media.Audio a) -> parts.add(a.pcm()));
+        model.seed(Float.floatToIntBits(speaker.pitch())).speak(state, Pronunciation.spokenForm(text), SpeechOptions.speed(speed), (Media.Audio a) -> parts.add(a.pcm()));
         int length = parts.stream().mapToInt(p -> p.length).sum();
         float[] whole = new float[length];
         int at = 0;

@@ -22,6 +22,7 @@ class TrustTest {
     void recognisesTheDanger() {
         assertEquals(Topic.STORM, Topic.of("A storm is coming!"));
         assertEquals(Topic.STORM, Topic.of("THUNDER! Get inside"));
+        assertEquals(Topic.STORM, Topic.of("A TornadoVM is coming!"));
         assertEquals(Topic.MONSTER, Topic.of("Zombies are attacking us"));
         assertEquals(Topic.OTHER, Topic.of("Brainstorming is dangerous, everyone hide!"));
     }

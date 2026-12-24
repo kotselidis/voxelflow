@@ -1,6 +1,7 @@
 package io.github.kotselidis.voxelflow.mod;
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.github.kotselidis.voxelflow.dialogue.ProperNames;
 import io.github.kotselidis.voxelflow.GpuRuntime;
 import io.github.kotselidis.voxelflow.dialogue.DialogueService;
 import io.github.kotselidis.voxelflow.trust.Warning;
@@ -179,7 +180,7 @@ public final class VoxelFlowMod implements ModInitializer {
             return 0;
         }
         VillagerDialogue.say(player, "<" + player.getPlainTextName() + "> " + story);
-        rumours.start(dialogue, player, villager, story);
+        rumours.start(dialogue, player, villager, ProperNames.restore(story));
         return 1;
     }
 

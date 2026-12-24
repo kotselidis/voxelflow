@@ -110,7 +110,7 @@ public final class DialogueService implements AutoCloseable {
             return null;
         }
         String story = clean(heard, MAX_MESSAGE);
-        return model.thenApplyAsync(m -> Gossip.tidy(m.reply(Gossip.INSTRUCTIONS, Gossip.turns(step, story)), story), executor)
+        return model.thenApplyAsync(m -> ProperNames.repeat(Gossip.tidy(m.reply(Gossip.INSTRUCTIONS, Gossip.turns(step, story)), story), story), executor)
                 .whenComplete((told, error) -> busy.remove(villager));
     }
 
@@ -125,14 +125,15 @@ public final class DialogueService implements AutoCloseable {
         }
         List<String> turns = new ArrayList<>(memories.getOrDefault(villager, List.of()));
         turns.add(line);
+        String about = line;
         StringBuilder written = new StringBuilder();
         String full = model.join().reply(persona.instructions(), turns, piece -> {
             String soFar = withoutName(cleanUnfinished(written.append(piece).toString()), persona.name());
             if (!soFar.isEmpty() && isSuitable(soFar)) {
-                progress.accept(soFar);
+                progress.accept(ProperNames.repeat(soFar, about));
             }
         });
-        String reply = withoutName(cleanReply(full), persona.name());
+        String reply = ProperNames.repeat(withoutName(cleanReply(full), persona.name()), about);
         if (reply.isEmpty() || !isSuitable(reply)) {
             reply = outcome.line();
         }

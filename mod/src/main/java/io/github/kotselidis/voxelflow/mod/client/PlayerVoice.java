@@ -2,6 +2,7 @@ package io.github.kotselidis.voxelflow.mod.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.kotselidis.voxelflow.dialogue.DialogueService;
+import io.github.kotselidis.voxelflow.dialogue.ProperNames;
 import io.github.kotselidis.voxelflow.voice.Hearing;
 import io.github.kotselidis.voxelflow.voice.Microphone;
 import io.github.kotselidis.voxelflow.voice.SystemMicrophone;
@@ -119,7 +120,7 @@ public final class PlayerVoice implements ClientModInitializer {
             long end = System.nanoTime() + Microphone.MAX_SECONDS * 1_000_000_000L;
             while (held && System.nanoTime() < end) {
                 pause(UPDATE_MILLIS);
-                String soFar = hearing.understand(source.soFar());
+                String soFar = ProperNames.restore(hearing.understand(source.soFar()));
                 if (!soFar.isEmpty()) {
                     show(mc, soFar + "…");
                 }
@@ -129,7 +130,7 @@ public final class PlayerVoice implements ClientModInitializer {
             samples = source.stop();
         }
         long start = System.nanoTime();
-        String text = hearing.understand(samples);
+        String text = ProperNames.restore(hearing.understand(samples));
         double millis = (System.nanoTime() - start) / 1e6;
         heard.said(text, samples, millis);
         if (text.isEmpty()) {

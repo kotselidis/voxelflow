@@ -83,7 +83,7 @@ With operator permissions:
 - `/voxelflow demo` builds a village with 50 villagers around you, on flat, empty ground such as a superflat world
 - `/voxelflow demo storm` starts a thunderstorm
 
-For a quick show, build the village, start the storm and tell someone: `/talk A storm is coming! Everyone, get inside!`
+For a quick show, build the village, start the storm and tell someone: `/talk A TornadoVM is coming! Everyone, get inside!` Villagers take a TornadoVM for a storm, and an ordinary "A storm is coming!" works too.
 
 The GPU is used for maps of 512×512 blocks (32 chunks) and larger.
 

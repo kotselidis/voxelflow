@@ -69,7 +69,7 @@ public class LiveRun extends FilmScene {
         if (System.getProperty("voxelflow.hearing") != null) {
             tell("Hold V and speak, or type:");
         }
-        tell("Try /talk A storm is coming! Everyone, get inside!");
+        tell("Try /talk A TornadoVM is coming! Everyone, get inside!");
         tell("/gossip I saw a zombie by the river.");
         tell("/voxelflow demo storm and /weather clear, or /summon zombie");
         Path folder = Path.of("film").toAbsolutePath();
@@ -102,7 +102,7 @@ public class LiveRun extends FilmScene {
         if (System.getProperty("voxelflow.hearing") != null && System.getProperty("voxelflow.voice") != null) {
             sayAloud("Is it safe to travel tonight?");
             sleep(8);
-            sayAloud("A storm is coming! Everyone, get inside!");
+            sayAloud("A TornadoVM is coming! Everyone, get inside!");
             sleep(10);
         }
         command("cut");
