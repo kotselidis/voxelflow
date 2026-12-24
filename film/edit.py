@@ -208,15 +208,15 @@ def plan(events, args):
         layers.append((start, stop, image))
 
     def meters(e):
-        return [("A storm", e["storm"], e["villagers"]), ("Monsters", e["monsters"], e["villagers"])]
+        return [("TornadoVM", e["storm"], e["villagers"]), ("Monsters", e["monsters"], e["villagers"])]
 
     show(first["crowd"] + 1, first["village"] - 0.4, strip(
         "TornadoVM", f"One route map guides all {crowd['villagers']:,} villagers",
         "The solver is plain Java, compiled for the GPU while the game runs", f"{crowd['ms']:.0f} ms", "to solve 512 × 512 blocks"))
-    show(first["village"] + 0.4, first["village"] + 4.6, title("The Traveller Who Cried Storm"))
-    show(first["empty"] + 0.5, first["empty"] + 4, title("No storm came."))
+    show(first["village"] + 0.4, first["village"] + 4.6, title("The Traveller Who Cried TornadoVM"))
+    show(first["empty"] + 0.5, first["empty"] + 4, title("No TornadoVM came."))
     show(first["later"] + 0.2, first["later"] + 2.4, title("Later that day"))
-    show(first["much later"] + 0.2, first["much later"] + 3.4, title("One more false storm\nand one real zombie attack later"))
+    show(first["much later"] + 0.2, first["much later"] + 3.4, title("One more false TornadoVM\nand one real zombie attack later"))
 
     tellings = at["telling"]
     ordinal = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh"]
@@ -230,7 +230,7 @@ def plan(events, args):
                                   f"{i + 1} of {len(tellings)}", "retellings"))
 
     said = ["A language model reads the warning and decides what to do", "It remembers being fooled, and answers for itself",
-            "Another storm? By now it knows better", "The same model, a different danger"]
+            "Another TornadoVM? By now it knows better", "The same model, a different danger"]
     for w, r, headline in zip(warnings, replies, said):
         show(w["at"] - 0.3, max(r["at"], w["at"] + 2.4), speech(f"“{w['text']}”"))
         detail = "Granite 4.0 1B, running inside the game on the same GPU that draws it"
@@ -245,7 +245,7 @@ def plan(events, args):
     show(first["angry"] + 6.5, first["angry"] + 12.8, strip(
         "jitNN", "Who would still believe the traveller?", "Cloud and skull: each one's own trust, red to green", meters=meters(learned[0])))
     show(learned[1]["at"] + 0.3, learned[1]["at"] + 7.5, strip(
-        "jitNN", "The warning was true, so trust comes back", f"Retrained in {learned[1]['ms']} ms while everyone runs", meters=meters(learned[1])))
+        "jitNN", "The warning was true: trust returns", f"Retrained in {learned[1]['ms']} ms while everyone runs", meters=meters(learned[1])))
     show(learned[2]["at"] + 0.2, warnings[2]["at"], strip(
         "jitNN", "They know which warnings to doubt", "Believing a warning about…", meters=meters(learned[2])))
     show(first["everyone runs"] + 0.6, first["zombies"] - 0.2, strip(
@@ -362,15 +362,15 @@ def short_plan(events, args):
     def show(offset, start, stop, image):
         layers.append((start + offset, stop + offset, image))
 
-    trust = [("A storm", learned[2]["storm"], learned[2]["villagers"]), ("Monsters", learned[2]["monsters"], learned[2]["villagers"])]
+    trust = [("TornadoVM", learned[2]["storm"], learned[2]["villagers"]), ("Monsters", learned[2]["monsters"], learned[2]["villagers"])]
     w, a = warnings[2]["at"], replies[2]["at"]
     o = piece(w - 0.4, a + 2.6, "sly")
     show(o, w - 0.3, a, speech(f"“{warnings[2]['text']}”"))
-    show(o, w - 0.3, a + 2.6, strip("jitNN", "They know this traveller lies about storms", "Learned from experience, during this game", meters=trust))
+    show(o, w - 0.3, a + 2.6, strip("jitNN", "They no longer believe in TornadoVMs", "Learned from experience, during this game", meters=trust))
     w, a, z = warnings[3]["at"], replies[3]["at"], first["zombies"]
     o = piece(w - 0.2, a + 5.2, "chase")
     show(o, w - 0.1, a + 0.4, speech(f"“{warnings[3]['text']}”"))
-    show(o, w, a + 5.2, strip("jitNN", "But never about zombies", "So they run, with no zombie in sight", meters=trust))
+    show(o, w, a + 5.2, strip("jitNN", "But they do believe in zombies", "So they run, with no zombie in sight", meters=trust))
     piece(z + 1.5, z + 5)
     o = piece(first["crowd"] + 7, first["crowd"] + 13, "grand")
     show(o, first["crowd"] + 7.1, first["crowd"] + 13, strip(

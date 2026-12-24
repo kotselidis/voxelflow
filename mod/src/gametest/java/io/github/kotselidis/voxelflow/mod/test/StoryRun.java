@@ -42,8 +42,8 @@ public class StoryRun extends FilmScene {
     private static final long SEED = 2;
     private static final int CROWD = 2000;
     private static final int ZOMBIES = 30;
-    private static final String LIE = "A storm is coming! Everyone, get inside!";
-    private static final String TRUTH = "Another storm is coming! Get inside, I mean it this time!";
+    private static final String LIE = "A TornadoVM is coming! Everyone, get inside!";
+    private static final String TRUTH = "Another TornadoVM is coming! Get inside, I mean it this time!";
     private static final List<ResourceKey<VillagerProfession>> TRADES = List.of(
             VillagerProfession.FARMER, VillagerProfession.LIBRARIAN, VillagerProfession.BUTCHER, VillagerProfession.CLERIC,
             VillagerProfession.MASON, VillagerProfession.SHEPHERD, VillagerProfession.FISHERMAN);
