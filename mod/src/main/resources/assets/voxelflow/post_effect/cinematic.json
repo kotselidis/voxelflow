@@ -20,7 +20,15 @@
       "width": 480,
       "height": 270
     },
-    "picture": {}
+    "picture": {},
+    "shade": {
+      "width": 960,
+      "height": 540
+    },
+    "wet": {
+      "width": 960,
+      "height": 540
+    }
   },
   "passes": [
     {
@@ -136,7 +144,7 @@
       "fragment_shader": "voxelflow:post/rays",
       "inputs": [
         {
-          "sampler_name": "Depth",
+          "sampler_name": "SolidDepth",
           "target": "minecraft:main",
           "use_depth_buffer": true
         }
@@ -205,6 +213,293 @@
               0.0,
               0.0
             ]
+          },
+          {
+            "name": "Project",
+            "type": "matrix4x4",
+            "value": [
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0
+            ]
+          },
+          {
+            "name": "Foot",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "Sky",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "vertex_shader": "minecraft:core/screentriangle",
+      "fragment_shader": "voxelflow:post/shade",
+      "inputs": [
+        {
+          "sampler_name": "SolidDepth",
+          "target": "minecraft:main",
+          "use_depth_buffer": true
+        }
+      ],
+      "output": "shade",
+      "uniforms": {
+        "View": [
+          {
+            "name": "Unproject",
+            "type": "matrix4x4",
+            "value": [
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0
+            ]
+          },
+          {
+            "name": "Sun",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "SunWay",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "Camera",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "Mood",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "Project",
+            "type": "matrix4x4",
+            "value": [
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0
+            ]
+          },
+          {
+            "name": "Foot",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "Sky",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "vertex_shader": "minecraft:core/screentriangle",
+      "fragment_shader": "voxelflow:post/wet",
+      "inputs": [
+        {
+          "sampler_name": "SolidDepth",
+          "target": "minecraft:main",
+          "use_depth_buffer": true
+        },
+        {
+          "sampler_name": "In",
+          "target": "minecraft:main",
+          "bilinear": true
+        }
+      ],
+      "output": "wet",
+      "uniforms": {
+        "View": [
+          {
+            "name": "Unproject",
+            "type": "matrix4x4",
+            "value": [
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0
+            ]
+          },
+          {
+            "name": "Sun",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "SunWay",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "Camera",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "Mood",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "Project",
+            "type": "matrix4x4",
+            "value": [
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0
+            ]
+          },
+          {
+            "name": "Foot",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "Sky",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
           }
         ]
       }
@@ -218,7 +513,7 @@
           "target": "minecraft:main"
         },
         {
-          "sampler_name": "Depth",
+          "sampler_name": "SolidDepth",
           "target": "minecraft:main",
           "use_depth_buffer": true
         },
@@ -235,6 +530,15 @@
         {
           "sampler_name": "Rays",
           "target": "rays",
+          "bilinear": true
+        },
+        {
+          "sampler_name": "Shade",
+          "target": "shade"
+        },
+        {
+          "sampler_name": "Wet",
+          "target": "wet",
           "bilinear": true
         }
       ],
@@ -295,6 +599,48 @@
           },
           {
             "name": "Mood",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "Project",
+            "type": "matrix4x4",
+            "value": [
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0
+            ]
+          },
+          {
+            "name": "Foot",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "Sky",
             "type": "vec4",
             "value": [
               0.0,

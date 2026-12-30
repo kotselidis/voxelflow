@@ -63,7 +63,7 @@ final class WhirlwindPicture {
      * @param eye relative to the foot of the whirlwind
      * @return whether there is a picture to show
      */
-    boolean update(Vec3 eye, float seconds, float strength) {
+    boolean update(Vec3 eye, float seconds, float strength, float flash) {
         if (broken) {
             return false;
         }
@@ -86,7 +86,7 @@ final class WhirlwindPicture {
                 if (painter == null) {
                     painter = new WhirlwindPainter(WIDTH, HEIGHT);
                 }
-                painter.paint((float) eye.x, (float) eye.y, (float) eye.z, seconds, strength, pixels);
+                painter.paint((float) eye.x, (float) eye.y, (float) eye.z, seconds, strength, flash, pixels);
             }, worker);
         }
         return ready;

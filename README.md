@@ -18,7 +18,7 @@ Crowds and conversation for voxel worlds, in Java, running on the GPU through [T
 
 **Highlands.** A world type of rolling, blossoming hills. The demo village settles into the slope it is given: every house gets a terrace of its own, and stairs lead down to the square.
 
-**Light.** Shaders show the flow field as light that runs over the ground to where the crowd is going, whip up a TornadoVM made of blocks, and give the whole game a cinematic look with sun rays, valley mist and the shadows of clouds. They need no other mod. With `graphics=tornadovm`, TornadoVM itself paints the TornadoVM: a Java kernel follows the line of sight through every pixel, up to sixty times a second. Another one whirls up to 32,768 leaves, petals and bits of the ground around it, in the colours of the blocks below.
+**Light.** Shaders show the flow field as light that runs over the ground to where the crowd is going, whip up a TornadoVM under a slowly turning storm cloud, and give the whole game a cinematic look: sun rays, valley mist, shadows from the sun and from clouds, and darker corners. In the rain the ground gets wet, and puddles mirror the houses and the sky. Lightning lights up the cloud, the TornadoVM and the land around it. They need no other mod. With `graphics=tornadovm`, TornadoVM itself paints the TornadoVM: a Java kernel follows the line of sight through every pixel, up to sixty times a second. Another one whirls up to 32,768 leaves, petals and bits of the ground around it, in the colours of the blocks below.
 
 **Escape.** Villagers who are outside run from a TornadoVM. As it moves, their flow field is solved again five times a second, so their ways bend around it and around where they expect it next. Nobody tells them where it is going: a recurrent network learns its ways while they watch, through [jitNN](https://github.com/beestream-ai/jitNN) on the GPU, and gets better with every TornadoVM. You can steer one yourself and try to catch them, while they learn your habits.
 
@@ -81,7 +81,7 @@ python3 film/edit.py --live                           # adds the voices to your 
 `./gradlew :mod:runClient -Pmodel=/path/to/model.gguf` starts a development client. Add `-Pvoice=/path/to/voice/folder` for natural voices, and `-Phearing=/path/to/parakeet.gguf` to speak to villagers yourself.
 
 - Hold **V** and speak to the nearest villager within 6 blocks; your words appear while you talk. The key can be changed in the game's controls.
-- Press **K** to switch the cinematic look on or off. `look=cinematic` in `config/voxelflow.properties` starts with it on.
+- Press **K** to switch the cinematic look on or off. `look=cinematic` in `config/voxelflow.properties` starts with it on. Shadows and reflections only know what is in the picture, so they may change at its edges. *Hide Lightning Flashes* in the accessibility settings turns the flashes off.
 - Press **J** to switch between solving flow fields on the GPU and on the CPU. The fields are the same, only the time differs. This needs the permission to use `/voxelflow`
 - `graphics=tornadovm` in the same file has Java kernels on TornadoVM paint the TornadoVM, instead of a shader, and move the debris around it. Without TornadoVM the shader does it anyway, and there is no debris. In the demo scenes, `-Pgraphics=tornadovm` does the same.
 - `/talk <message>` speaks to the nearest villager within 6 blocks; the answer appears above its head as it is written, and in chat for everyone within 16 blocks
@@ -173,16 +173,16 @@ Several crowds with their own moving targets need a field each. The GPU solver c
 
 The mod solves one field at a time.
 
-Frames per second in the highlands scene with 50 villagers, at 2560×1440 on the same machine, without improved transparency:
+Frames per second in the highlands scene with 50 villagers and the cinematic look, at 2560×1440 on the same machine. 120 appears to be the display's limit.
 
-| Scene | Plain | Cinematic |
+| Scene | Improved transparency | Without it |
 |---|---|---|
-| Village | 237 | 238 |
-| Village with a visible flow field | | 237 |
-| Storm and TornadoVM, painted by TornadoVM, with debris | 240 | 198 |
-| Storm and TornadoVM, drawn by the shader | 130 | 110 |
+| Village | 120 | 120 |
+| Village with a visible flow field | 120 | 120 |
+| Storm and TornadoVM, painted by TornadoVM, with debris | 115 | 120 |
+| Storm and TornadoVM, drawn by the shader | 103 | 120 |
 
-The last row is from another run, in which the village reached 239 and 230. With `graphics=tornadovm`, painting one picture of 480×672 pixels takes 1.5 ms including transfers, and no frame waits for it.
+With `graphics=tornadovm`, painting one picture of 480×672 pixels takes 1.2 ms including transfers, and no frame waits for it.
 
 Requests understood correctly, on 60 phrases that were not used while writing the prompt. A false alarm is ordinary chat mistaken for a request.
 

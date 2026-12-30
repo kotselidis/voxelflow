@@ -3,6 +3,7 @@ package io.github.kotselidis.voxelflow.mod.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import io.github.kotselidis.voxelflow.GpuRuntime;
+import io.github.kotselidis.voxelflow.Lightning;
 import io.github.kotselidis.voxelflow.WhirlwindPainter;
 import io.github.kotselidis.voxelflow.mod.Flying;
 import io.github.kotselidis.voxelflow.mod.Settings;
@@ -29,6 +30,8 @@ import org.slf4j.LoggerFactory;
 public final class WhirlwindRenderer implements ClientModInitializer {
     private static final Logger LOGGER = LoggerFactory.getLogger("voxelflow");
     private static final float HEIGHT = WhirlwindPainter.HEIGHT;
+    private static final float CLOUD_BASE = 68;
+    private static final float CLOUD_WIDTH = 118;
     private static final float HALF_WIDTH = WhirlwindPainter.HALF_WIDTH;
 
     // Only touched by the render thread.
@@ -93,6 +96,17 @@ public final class WhirlwindRenderer implements ClientModInitializer {
         return r.place.at(mc.level.getGameTime() + (double) partial).add(0, Mth.lerp(partial, r.lastGround, r.ground), 0);
     }
 
+    /** 0 when there is none, 1 at full strength. */
+    static float strength(float partial) {
+        Minecraft mc = Minecraft.getInstance();
+        return instance.whirlwind == null || mc.level == null ? 0 : (float) instance.whirlwind.strength(mc.level.getGameTime() + (double) partial);
+    }
+
+    /** How bright the lightning is, unless the player does not want any. */
+    static float flash(double time) {
+        return Minecraft.getInstance().options.hideLightningFlash().get() ? 0 : Lightning.flash(time % 24000 / 20);
+    }
+
     private void clear(Minecraft mc) {
         whirlwind = null;
         place = null;
@@ -146,8 +160,10 @@ public final class WhirlwindRenderer implements ClientModInitializer {
         }
         Vec3 eye = context.levelState().cameraRenderState.pos;
         Vec3 base = place.at(time).add(0, Mth.lerp(partial, lastGround, ground) - 2, 0).subtract(eye);
+        float flash = flash(time);
+        cloud(context, base, strength, flash);
         // Wrapped, since the kernel's numbers lose their precision after a long time.
-        if (picture != null && !picture.update(base.reverse(), (float) (time % 24000 / 20), strength)) {
+        if (picture != null && !picture.update(base.reverse(), (float) (time % 24000 / 20), strength, flash)) {
             return;
         }
         double away = Math.max(0.01, base.horizontalDistance());
@@ -159,20 +175,36 @@ public final class WhirlwindRenderer implements ClientModInitializer {
             float x = (float) base.x;
             float y = (float) base.y;
             float z = (float) base.z;
-            corner(out, pose, x - rightX, y, z - rightZ, 0, 0, strength);
-            corner(out, pose, x + rightX, y, z + rightZ, 1, 0, strength);
-            corner(out, pose, x + rightX, y + HEIGHT, z + rightZ, 1, 1, strength);
-            corner(out, pose, x - rightX, y + HEIGHT, z - rightZ, 0, 1, strength);
+            corner(out, pose, x - rightX, y, z - rightZ, 0, 0, strength, flash);
+            corner(out, pose, x + rightX, y, z + rightZ, 1, 0, strength, flash);
+            corner(out, pose, x + rightX, y + HEIGHT, z + rightZ, 1, 1, strength, flash);
+            corner(out, pose, x - rightX, y + HEIGHT, z - rightZ, 0, 1, strength, flash);
         });
     }
 
-    private void corner(VertexConsumer out, PoseStack.Pose pose, float x, float y, float z, int u, int v, float strength) {
+    /** The cloud that it hangs from, by its underside. It cannot be seen from above. */
+    private static void cloud(LevelSubmitContext context, Vec3 base, float strength, float flash) {
+        float y = (float) base.y + CLOUD_BASE;
+        if (y <= 1) {
+            return;
+        }
+        int color = (int) (255 * strength) << 24 | (int) (255 * flash) << 16 | 0xFFFF;
+        context.submitNodeCollector().submitCustomGeometry(context.poseStack(), Shapes.STORM, (pose, out) -> {
+            for (int i = 0; i < 4; i++) {
+                float x = (i == 0 || i == 3 ? -1 : 1) * CLOUD_WIDTH;
+                float z = (i < 2 ? -1 : 1) * CLOUD_WIDTH;
+                out.addVertex(pose, (float) base.x + x, y, (float) base.z + z).setColor(color).setUv(x, z).setUv2(0, 0);
+            }
+        });
+    }
+
+    private void corner(VertexConsumer out, PoseStack.Pose pose, float x, float y, float z, int u, int v, float strength, float flash) {
         VertexConsumer vertex = out.addVertex(pose, x, y, z);
         if (picture != null) {
             vertex.setColor(0xFFFFFFFF).setUv(u, v).setLight(LightCoordsUtil.FULL_BRIGHT);
         } else {
             // The shader wants to know the place on the rectangle in blocks.
-            vertex.setColor(255, 255, 255, (int) (255 * strength)).setUv((2 * u - 1) * HALF_WIDTH, v * HEIGHT).setUv2(0, 0);
+            vertex.setColor((int) (255 * flash), 255, 255, (int) (255 * strength)).setUv((2 * u - 1) * HALF_WIDTH, v * HEIGHT).setUv2(0, 0);
         }
     }
 }

@@ -31,4 +31,11 @@ abstract class PostChainMixin {
             Looks.prepare(passes.stream().map(pass -> ((PostPassAccessor) pass).voxelflow$uniforms()).toList());
         }
     }
+
+    @Inject(method = "process", at = @At("RETURN"))
+    private void voxelflow$finishLook(RenderTarget target, GraphicsResourceAllocator allocator, CallbackInfo info) {
+        if (id.equals(Looks.CINEMATIC)) {
+            Looks.finish();
+        }
+    }
 }

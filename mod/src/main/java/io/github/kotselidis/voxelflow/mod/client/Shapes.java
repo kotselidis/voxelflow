@@ -22,6 +22,8 @@ final class Shapes {
     static final RenderType FLOW = RenderType.create("voxelflow_flow", RenderSetup.builder(Shapes::flow).createRenderSetup());
     /** A column of dust, worked out for each pixel by a shader. */
     static final RenderType WHIRLWIND = RenderType.create("voxelflow_whirlwind", RenderSetup.builder(Shapes::whirlwind).createRenderSetup());
+    /** The cloud above it, drawn the same way. */
+    static final RenderType STORM = RenderType.create("voxelflow_storm", RenderSetup.builder(Shapes::storm).createRenderSetup());
     /** A picture that hides what is behind it, drawn by the game's own shader for text in the world. */
     static final RenderType PICTURE = RenderType.create("voxelflow_picture", RenderSetup.builder(Shapes::picture)
             .withTexture("Sampler0", WhirlwindPicture.TEXTURE).useLightmap().createRenderSetup());
@@ -51,6 +53,10 @@ final class Shapes {
 
     private static RenderPipeline whirlwind(OitStage stage) {
         return shaded("whirlwind", stage, BlendFunction.TRANSLUCENT, ordered -> { });
+    }
+
+    private static RenderPipeline storm(OitStage stage) {
+        return shaded("storm", stage, BlendFunction.TRANSLUCENT, ordered -> { });
     }
 
     /** Drawn by the mod's shader of that name. */

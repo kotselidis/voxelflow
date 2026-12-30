@@ -54,9 +54,10 @@ public final class WhirlwindPainter implements AutoCloseable {
      *
      * @param seconds  the time, which moves the dust
      * @param strength 0 when it is not there, 1 when it is fully grown
+     * @param flash    how bright the lightning above it is, from 0 to 1
      * @param out      receives the rows from the foot up, as ABGR
      */
-    public void paint(float eyeX, float eyeY, float eyeZ, float seconds, float strength, int[] out) {
+    public void paint(float eyeX, float eyeY, float eyeZ, float seconds, float strength, float flash, int[] out) {
         if (out.length != width * height) {
             throw new IllegalArgumentException("expected room for " + width * height + " pixels");
         }
@@ -65,6 +66,7 @@ public final class WhirlwindPainter implements AutoCloseable {
         view.set(2, eyeZ);
         view.set(3, seconds);
         view.set(4, strength);
+        view.set(5, flash);
         plan.execute();
         MemorySegment.copy(pixels.getSegment(), ValueLayout.JAVA_INT, 0, out, 0, out.length);
     }

@@ -16,8 +16,12 @@ layout(location = 0) out vec4 fragColor;
 
 const float HEIGHT = 82.0;
 const float RADIUS = 29.0;
-const int STEPS = 72;
-const float BLOCK = 1.5;
+// With improved transparency it is drawn three times, and only the last time in colour.
+#ifdef OIT_ALPHA_ONLY
+const int STEPS = 14;
+#else
+const int STEPS = 40;
+#endif
 
 // The middle of the funnel bends as it goes up.
 vec2 middle(float h, float time) {
@@ -25,31 +29,8 @@ vec2 middle(float h, float time) {
 }
 
 float funnel(float h) {
-    return 2.6 + 16.0 * pow(h / HEIGHT, 1.5);
-}
-
-// How much dust there is, and in y how close to the glowing heart.
-vec2 dust(vec3 p, float time, float strength) {
-    // Dust comes in blocks here.
-    vec3 q = (floor(p / BLOCK) + 0.5) * BLOCK;
-    float grown = HEIGHT * (1.0 - strength);
-    if (q.y < grown * 0.9) {
-        return vec2(0.0);
-    }
-    vec2 d = q.xz - middle(q.y, time);
-    float r = length(d);
-    float wall = funnel(q.y);
-    float turn = atan(d.y, d.x) + time * (5.0 - 3.0 * q.y / HEIGHT) - r * 0.12;
-    vec3 around = vec3(cos(turn), sin(turn), 0.0) * (1.8 + r * 0.16);
-    float n = noise(around + vec3(0.0, 0.0, q.y * 0.16 - time * 1.4));
-    float body = smoothstep(wall + 1.5, wall - 1.0, r) * (0.35 + 0.65 * smoothstep(wall - 5.0, wall, r));
-    body *= smoothstep(0.30, 0.68, n + 0.12);
-    // Whatever it picks up from the ground.
-    float skirt = smoothstep(13.0, 3.0, r) * smoothstep(9.0, 0.0, q.y) * step(0.56, n);
-    float loose = step(0.985, hash(floor(vec3(turn * 5.0, q.y * 0.5 - time * 2.0, r * 0.4))))
-            * smoothstep(wall + 9.0, wall + 2.0, r) * smoothstep(70.0, 40.0, q.y);
-    float top = smoothstep(HEIGHT, HEIGHT - 16.0, q.y);
-    return vec2((body * 0.8 + skirt * 0.6 + loose * 2.0) * top, smoothstep(wall, 0.0, r) * n);
+    float high = clamp(h / HEIGHT, 0.0, 1.0);
+    return 2.6 + 16.0 * high * sqrt(high);
 }
 
 void main() {
@@ -80,29 +61,64 @@ void main() {
     }
 
     float time = GameTime * 1200.0;
+    // The funnel is much narrower than that at most heights, so look only around the part that the way goes past.
+    float low = origin.y + way.y * (way.y > 0.0 ? from : to);
+    float top = origin.y + way.y * (way.y > 0.0 ? to : from);
+    vec2 one = middle(low, time);
+    vec2 two = middle(top, time);
+    float reach = max(funnel(top) + 4.0, low < 14.0 ? 22.0 : 0.0) + length(two - one) * 0.5 + 1.5;
+    vec2 off = origin.xz - (one + two) * 0.5;
+    b = dot(off, way.xz);
+    disc = b * b - a * (dot(off, off) - reach * reach);
+    if (disc <= 0.0) {
+        discard;
+    }
+    from = max(from, (-b - sqrt(disc)) / a);
+    to = min(to, (-b + sqrt(disc)) / a);
+    if (to <= from) {
+        discard;
+    }
+
     float strength = vertexColor.a;
     float size = (to - from) / float(STEPS);
     float t = from + size * hash(vec3(gl_FragCoord.xy, 1.0));
     float seen = 1.0;
-    float flash = step(0.93, hash(vec3(floor(time * 9.0), 4.0, 2.0)));
+    float flash = vertexColor.r;
+    float grown = HEIGHT * (1.0 - strength) * 0.9;
     vec3 light = vec3(0.0);
-    for (int i = 0; i < STEPS && seen > 0.03; i++) {
+    for (int i = 0; i < STEPS && seen > 0.02; i++, t += size) {
         vec3 p = origin + way * t;
-        vec2 found = dust(p, time, strength);
-        if (found.x > 0.0) {
-            float hidden = 1.0 - exp(-found.x * size * 0.9);
-            float shade = 0.62 + 0.38 * hash(floor(p / BLOCK));
-            // Lit from the west, so that the funnel looks round.
-            float side = 0.72 + 0.28 * dot(normalize(p.xz - middle(p.y, time) + 0.001), vec2(-0.8, 0.6));
-            vec3 color = mix(vec3(0.52, 0.45, 0.38), vec3(0.74, 0.77, 0.84), p.y / HEIGHT) * shade * side;
-            // Light climbs through its heart, and now and then lightning fills it.
-            float climb = pow(0.5 + 0.5 * sin(time * 4.0 - p.y * 0.28), 3.0);
-            color += vec3(0.10, 0.75, 1.0) * found.y * (0.25 + 1.3 * climb);
-            color += vec3(0.7, 0.8, 1.0) * flash * (0.3 + found.y);
-            light += seen * hidden * color;
-            seen *= 1.0 - hidden;
+        vec2 d = p.xz - middle(p.y, time);
+        float r = length(d);
+        float high = clamp(p.y / HEIGHT, 0.0, 1.0);
+        float wall = funnel(p.y);
+        if (p.y < grown || r >= wall + 4.0 && (r >= 22.0 || p.y >= 14.0)) {
+            continue;
         }
-        t += size;
+        float turn = atan(d.y, d.x) + time * (5.0 - 3.0 * high) - r * 0.12;
+        vec3 q = vec3(vec2(cos(turn), sin(turn)) * (1.8 + r * 0.16), p.y * 0.16 - time * 1.4);
+        // Big billows with smaller ones on them.
+        float n = noise(q) * 0.56 + noise(q * vec3(2.7, 2.7, 2.3) + vec3(5.0, 0.0, 0.0)) * 0.29
+                + noise(q * vec3(6.5, 6.5, 3.4) + vec3(0.0, 9.0, 0.0)) * 0.15;
+        // They make the outside ragged.
+        float edge = r + (n - 0.5) * 6.0;
+        float body = smoothstep(wall + 2.0, wall - 1.5, edge) * (0.5 + 0.5 * smoothstep(wall - 7.0, wall, r)) * smoothstep(0.28, 0.56, n);
+        // Whatever it picks up from the ground.
+        float skirt = smoothstep(21.0, 5.0, r) * smoothstep(11.0, 0.0, p.y + (n - 0.5) * 14.0) * smoothstep(0.36, 0.62, n);
+        float dust = (body * 0.9 + skirt * 0.34) * smoothstep(HEIGHT, HEIGHT - 12.0, p.y);
+        float hidden = 1.0 - exp(-dust * size);
+
+        // Light from high in the west has to come through the dust that lies in its way.
+        float toLight = dot(d, vec2(0.8, -0.6));
+        float through = max(toLight + sqrt(max(wall * wall - (r * r - toLight * toLight), 0.0)), 0.0);
+        float lit = exp(-through * 0.17) * (0.30 + 1.7 * (n - 0.2));
+        vec3 color = mix(vec3(0.45, 0.49, 0.55), vec3(0.44, 0.37, 0.30), smoothstep(26.0, 2.0, p.y)) * (0.24 + 1.05 * lit);
+        // A little light climbs through its heart, and lightning in the cloud shines down into it.
+        float climb = pow(0.5 + 0.5 * sin(time * 4.0 - p.y * 0.28), 3.0);
+        color += vec3(0.06, 0.60, 0.85) * smoothstep(wall, 0.0, r) * n * (0.05 + 0.45 * climb);
+        color += vec3(0.75, 0.85, 1.0) * flash * (0.15 + 0.95 * high * high) * (0.5 + n);
+        light += seen * hidden * color;
+        seen *= 1.0 - hidden;
     }
     float alpha = (1.0 - seen) * smoothstep(0.0, 0.15, strength);
     if (alpha < 0.01) {

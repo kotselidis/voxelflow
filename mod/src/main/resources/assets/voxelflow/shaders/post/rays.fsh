@@ -4,7 +4,7 @@
 #include <voxelflow:view.glsl>
 #include <voxelflow:noise.glsl>
 
-uniform sampler2D DepthSampler;
+uniform sampler2D SolidDepthSampler;
 
 layout(location = 0) in vec2 texCoord;
 layout(location = 0) out vec4 fragColor;
@@ -27,7 +27,7 @@ void main() {
     float all = 0.0;
     for (int i = 0; i < STEPS; i++) {
         if (at.x >= 0.0 && at.y >= 0.0 && at.x <= 1.0 && at.y <= 1.0) {
-            open += texture(DepthSampler, at).r <= 0.0 ? weight : 0.0;
+            open += texture(SolidDepthSampler, at).r <= 0.0 ? weight : 0.0;
         }
         all += weight;
         weight *= 0.965;

@@ -15,7 +15,7 @@ class WhirlwindTest {
     private static int[] paint(float x, float y, float z, float seconds, float strength) {
         int[] out = new int[WIDTH * HEIGHT];
         try (WhirlwindPainter painter = new WhirlwindPainter(WIDTH, HEIGHT)) {
-            painter.paint(x, y, z, seconds, strength, out);
+            painter.paint(x, y, z, seconds, strength, 0.3f, out);
         }
         return out;
     }
@@ -50,7 +50,7 @@ class WhirlwindTest {
         assertTrue(thick(half, 0.7) > 3);
     }
 
-    /** The same arithmetic in the JVM, wherever the eye is, even inside. Rounding may tip a block now and then. */
+    /** The same arithmetic in the JVM, wherever the eye is, even inside. Rounding may tip a pixel now and then. */
     @Test
     void gpuMatchesTheJvm() {
         float[][] eyes = {{10, 6, 70}, {-64, 30, -20}, {0, 12, 0}, {4, 60, -9}, {90, -5, 1}};
@@ -62,7 +62,7 @@ class WhirlwindTest {
                 int y = i / WIDTH;
                 float side = ((x + 0.5f) / WIDTH * 2 - 1) * WhirlwindPainter.HALF_WIDTH;
                 float up = (y + 0.5f) / HEIGHT * WhirlwindPainter.HEIGHT;
-                int expected = WhirlwindKernels.look(eye[0], eye[1], eye[2], 700.3f, 0.9f, side, up, WhirlwindKernels.hash(x, y, 1));
+                int expected = WhirlwindKernels.look(eye[0], eye[1], eye[2], 700.3f, 0.9f, 0.3f, side, up, WhirlwindKernels.hash(x, y, 1));
                 for (int shift = 0; shift < 32; shift += 8) {
                     if (Math.abs((expected >>> shift & 255) - (actual[i] >>> shift & 255)) > 6) {
                         different++;

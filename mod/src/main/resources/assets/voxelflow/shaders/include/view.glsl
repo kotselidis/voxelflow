@@ -12,6 +12,12 @@ layout(std140) uniform View {
     vec4 Camera;
     // How high the low land around the camera is.
     vec4 Mood;
+    // From blocks from the camera to the screen.
+    mat4 Project;
+    // The foot of the whirlwind in blocks from the camera, and how strong it is.
+    vec4 Foot;
+    // The colour of the sky, and how bright the lightning is.
+    vec4 Sky;
 };
 
 #endif
