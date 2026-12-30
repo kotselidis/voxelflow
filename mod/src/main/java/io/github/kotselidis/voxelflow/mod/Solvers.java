@@ -18,6 +18,8 @@ public final class Solvers {
     /** The middle one of this many times is shown, so that a slow start is soon forgotten. */
     private static final int LATEST = 9;
 
+    private static final int CPU_WARM_UP = 10;
+
     /** The usual times in milliseconds for maps of this size, 0 while unknown. */
     public record Times(int width, int depth, boolean onGpu, double gpu, double cpu, long solved) {
     }
@@ -27,6 +29,7 @@ public final class Solvers {
     private FlowFieldSolver gpu;
     private int gpuWidth;
     private int gpuDepth;
+    private boolean cpuIsWarm;
     private final Deque<Double> gpuTimes = new ArrayDeque<>();
     private final Deque<Double> cpuTimes = new ArrayDeque<>();
 
@@ -44,6 +47,11 @@ public final class Solvers {
         }
         wanted = onGpu;
         return true;
+    }
+
+    /** What {@link #use} was last told, or null when the size of the map decides. */
+    Boolean wanted() {
+        return wanted;
     }
 
     /** Goes by the size of the map again. */
@@ -82,6 +90,13 @@ public final class Solvers {
             gpuWidth = width;
             gpuDepth = depth;
             first = true;
+        }
+        if (choice != null && !onGpu && !cpuIsWarm) {
+            // Java gets faster while it runs, and whoever compares the two wants to know how fast it really is.
+            for (int i = 0; i < CPU_WARM_UP; i++) {
+                cpu.solve(terrain);
+            }
+            cpuIsWarm = true;
         }
         long start = System.nanoTime();
         FlowField field = (onGpu ? gpu : cpu).solve(terrain);

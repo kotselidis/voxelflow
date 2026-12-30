@@ -39,6 +39,7 @@ loom {
             vmArg "-Dvoxelflow.scene=${project.findProperty('scene') ?: 'storm'}"
             // Twice as many pixels in each direction on a high-density display.
             if (project.findProperty('scene') == 'film') programArgs '--width', '960', '--height', '540'
+            if (project.hasProperty('flight')) vmArg "-Dvoxelflow.flight=${project.property('flight')}"
             if (project.hasProperty('parts')) vmArg "-Dvoxelflow.parts=${project.property('parts')}"
             if (project.hasProperty('rehearse')) vmArg '-Dvoxelflow.rehearse=true'
             if (project.findProperty('scene') in ['story', 'live', 'highlands']) programArgs '--width', '1280', '--height', '720'

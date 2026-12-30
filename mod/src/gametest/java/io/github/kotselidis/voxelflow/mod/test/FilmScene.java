@@ -307,6 +307,15 @@ abstract class FilmScene extends ClientScene {
         shot = new Shot(t -> from.towards(to, t * t * (3 - 2 * t)), (int) (seconds * 20));
     }
 
+    /** Gives the camera back to the player. */
+    void letGo() {
+        shot = null;
+        mc.execute(() -> {
+            running = null;
+            mc.setCameraEntity(mc.player);
+        });
+    }
+
     /** Glides after whoever {@code target} names, without a cut, until the next {@link #cut}. */
     void follow(Supplier<Vec3> target, Vec3 offset) {
         View[] now = new View[1];

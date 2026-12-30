@@ -45,6 +45,7 @@ final class DebrisCloud {
     private final int[] colors = new int[SIDE * SIDE];
     private int row;
     private Whirlwind whirlwind;
+    private WhirlwindPlace place;
     private boolean fresh;
     private Debris.State shown = new Debris.State(COUNT);
     private Debris.State next = new Debris.State(COUNT);
@@ -56,8 +57,9 @@ final class DebrisCloud {
     private boolean broken;
 
     /** Starts over with this whirlwind, or without any if it is null. */
-    void follow(Whirlwind whirlwind) {
+    void follow(Whirlwind whirlwind, WhirlwindPlace place) {
         this.whirlwind = whirlwind;
+        this.place = place;
         fresh = whirlwind != null;
         ready = false;
         nextAt = Double.NaN;
@@ -135,8 +137,8 @@ final class DebrisCloud {
             return;
         }
         nextAt = now;
-        Vec3 foot = whirlwind.place(time);
-        Vec3 later = whirlwind.place(time + 20);
+        Vec3 foot = place.at(time);
+        Vec3 speed = place.speed(time);
         float x = (float) (foot.x - Mth.floor(whirlwind.x()));
         float z = (float) (foot.z - Mth.floor(whirlwind.z()));
         float strength = (float) whirlwind.strength(time);
@@ -151,7 +153,7 @@ final class DebrisCloud {
                 debris = new Debris(COUNT, SIDE);
             }
             debris.setLand(land, cover);
-            debris.step((float) step, seconds, x, (float) ground, z, (float) (later.x - foot.x), (float) (later.z - foot.z), strength, to);
+            debris.step((float) step, seconds, x, (float) ground, z, (float) speed.x, (float) speed.z, strength, to);
         }, worker);
     }
 

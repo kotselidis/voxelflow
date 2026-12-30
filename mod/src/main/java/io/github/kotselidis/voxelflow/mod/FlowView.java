@@ -108,6 +108,10 @@ public final class FlowView {
         return true;
     }
 
+    boolean isWatching(ServerPlayer player) {
+        return viewers.containsKey(player.getUUID());
+    }
+
     void hide(ServerPlayer player) {
         if (viewers.containsKey(player.getUUID())) {
             viewers.remove(player.getUUID());

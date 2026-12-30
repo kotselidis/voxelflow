@@ -28,5 +28,5 @@ tasks.register('evaluateForecast', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'io.github.kotselidis.voxelflow.forecast.ForecastEvaluation'
     jvmArgs rootProject.tornadoArgs
-    ['seed', 'villages', 'rounds'].each { if (project.hasProperty(it)) systemProperty it, project.property(it) }
+    ['seed', 'villages', 'rounds', 'pilots'].each { if (project.hasProperty(it)) systemProperty it, project.property(it) }
 }

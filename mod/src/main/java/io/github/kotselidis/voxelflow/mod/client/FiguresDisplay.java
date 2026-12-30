@@ -21,6 +21,8 @@ public final class FiguresDisplay implements ClientModInitializer {
     private static final int X = 6;
     private static final int Y = 6;
     private static final int WIDTH = 164;
+    /** Where it ends. */
+    static final int RIGHT = X + WIDTH;
     private static final int LINE = 12;
     private static final int BAR = 62;
     private static final int BACKGROUND = 0xB0101418;

@@ -20,7 +20,7 @@ Crowds and conversation for voxel worlds, in Java, running on the GPU through [T
 
 **Light.** Shaders show the flow field as light that runs over the ground to where the crowd is going, whip up a TornadoVM made of blocks, and give the whole game a cinematic look with sun rays, valley mist and the shadows of clouds. They need no other mod. With `graphics=tornadovm`, TornadoVM itself paints the TornadoVM: a Java kernel follows the line of sight through every pixel, up to sixty times a second. Another one whirls up to 32,768 leaves, petals and bits of the ground around it, in the colours of the blocks below.
 
-**Escape.** Villagers who are outside run from a TornadoVM. As it moves, their flow field is solved again five times a second, so their ways bend around it and around where they expect it next. Nobody tells them where it is going: a recurrent network learns its ways while they watch, through [jitNN](https://github.com/beestream-ai/jitNN) on the GPU, and gets better with every TornadoVM.
+**Escape.** Villagers who are outside run from a TornadoVM. As it moves, their flow field is solved again five times a second, so their ways bend around it and around where they expect it next. Nobody tells them where it is going: a recurrent network learns its ways while they watch, through [jitNN](https://github.com/beestream-ai/jitNN) on the GPU, and gets better with every TornadoVM. You can steer one yourself and try to catch them, while they learn your habits.
 
 - `core`: the flow-field solvers. No Minecraft dependency.
 - `dialogue`: villager personas, memory and the language model. No Minecraft dependency.
@@ -61,7 +61,7 @@ Gradle picks Metal on macOS and OpenCL elsewhere. `-Pgpu=cuda`, `opencl` or `met
 ./gradlew :mod:runGametest
 ./gradlew :core:benchmark
 ./gradlew :core:movingTargets
-./gradlew :forecast:evaluateForecast
+./gradlew :forecast:evaluateForecast   # add -Ppilots=true for whirlwinds that made-up players steer
 ./gradlew :trust:evaluateTrust
 ./gradlew :voice:trySpeech -Pvoice=/path/to/voice/folder   # speaks a few lines to voice/build/speech
 ./gradlew :voice:tryHearing -Phearing=/path/to/parakeet.gguf   # listens for five seconds and prints what you said
@@ -112,10 +112,12 @@ With operator permissions:
 - `/voxelflow demo` builds a village with 50 villagers around you, on flat ground or on a hillside. It levels the ground and fells the trees in its way, and refuses to start where it sees water or anything but natural ground and plants. It cannot tell a wall of earth or logs from nature, so keep it away from those
 - `/voxelflow demo storm` starts a thunderstorm
 - `/voxelflow demo tornado` starts one with a TornadoVM that wanders round the place where you stand for a minute and a half. It harms nobody, but villagers outside run from it, to the middle of its circle or out of it
+- `/voxelflow show` shows you everything in about two and a half minutes: a crowd on its way, the GPU against the CPU, a TornadoVM and those who run from it, and then you steer it yourself. Stand in the middle of a village, or on open, natural ground for the show to build one. 300 guests come for it and leave afterwards; the weather changes, and is calm again at the end. Sneak to leave
+- `/voxelflow fly` lets you steer a TornadoVM for a minute and a half, up to 84 blocks from where you stand. Walk with the usual keys and look around with the mouse. Every villager you get close to is whirled up and floats down again unharmed. The others run from where they expect you, which is red on the ground, and learn your habits from one flight to the next. Sneak to stop
 
 For hills, choose the world type VoxelFlow Highlands when you create a world.
 
-For a quick show, build the village, start the storm and tell someone: `/talk A TornadoVM is coming! Everyone, get inside!` Villagers take a TornadoVM for a storm, and an ordinary "A storm is coming!" works too.
+For a show in your own words, build the village, start the storm and tell someone: `/talk A TornadoVM is coming! Everyone, get inside!` Villagers take a TornadoVM for a storm, and an ordinary "A storm is coming!" works too.
 
 The GPU is used for maps of 512×512 blocks (32 chunks) and larger.
 
@@ -133,6 +135,15 @@ How many blocks a forecast is off three seconds ahead, on average over five seri
 | Second | 8.4 | 7.2 | 5.3 |
 | Third | 9.3 | 8.0 | 5.1 |
 | Fourth | 8.0 | 6.8 | 3.9 |
+
+Players have habits as well. The same for made-up players, who go from one villager to the next, each with their own way of turning and swerving, over five players with four flights each:
+
+| Flight | Straight on | Keeps turning | Learned |
+|---|---|---|---|
+| First | 11.1 | 17.4 | 12.7 |
+| Second | 11.3 | 17.3 | 9.1 |
+| Third | 11.6 | 17.4 | 9.2 |
+| Fourth | 12.4 | 17.3 | 9.4 |
 
 Learning and forecasting twice a second takes about 9 ms each time on an Apple M4 Pro. Villagers go by the network as long as it has been better than the rule that the whirlwind keeps turning as it does now. Without a GPU they always go by that rule.
 

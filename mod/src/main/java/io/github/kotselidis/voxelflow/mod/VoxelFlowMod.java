@@ -10,6 +10,7 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.IntegerArgument;
@@ -41,6 +42,8 @@ public final class VoxelFlowMod implements ModInitializer {
     private static TrustMarkers markers;
     private static FlowView flow;
     private static Escape escape;
+    private static Show show;
+    private static final int FLIGHT_TICKS = 20 * 90;
 
     /** The running server's crowds. */
     public static CrowdManager crowds() {
@@ -54,6 +57,15 @@ public final class VoxelFlowMod implements ModInitializer {
     /** What the running server's villagers run from. */
     public static Escape escape() {
         return escape;
+    }
+
+    /** The show on the running server. */
+    public static Show show() {
+        return show;
+    }
+
+    static FlowView flow() {
+        return flow;
     }
 
     static SpeechBubbles bubbles() {
@@ -86,6 +98,11 @@ public final class VoxelFlowMod implements ModInitializer {
         Speech.register();
         FlowView.register();
         Whirlwind.register();
+        Flying.register();
+        Show.register();
+        ServerPlayNetworking.registerGlobalReceiver(Flying.Place.TYPE,
+                (place, context) -> escape.steer(context.player(), place.x(), place.z()));
+        ServerPlayNetworking.registerGlobalReceiver(Flying.Leave.TYPE, (leave, context) -> leave(context.player()));
         LOGGER.info("GPU flow fields {}", GpuRuntime.isAvailable() ? "available" : "unavailable, using the CPU");
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             crowds = new CrowdManager();
@@ -97,9 +114,11 @@ public final class VoxelFlowMod implements ModInitializer {
             markers = new TrustMarkers(trust);
             flow = new FlowView(crowds);
             escape = new Escape(crowds, errands, bubbles);
+            show = new Show(crowds, escape, flow);
         });
         ServerPlayConnectionEvents.JOIN.register((listener, sender, server) -> escape.greet(listener.player));
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            show.stop();
             crowds.close();
             bubbles.close();
             markers.close();
@@ -115,6 +134,7 @@ public final class VoxelFlowMod implements ModInitializer {
             }
         });
         ServerTickEvents.END_LEVEL_TICK.register(level -> {
+            show.tick(level);
             escape.tick(level);
             crowds.tick(level);
             errands.tick(level);
@@ -140,6 +160,8 @@ public final class VoxelFlowMod implements ModInitializer {
                         .then(Commands.literal("demo").executes(c -> demo(c.getSource()))
                                 .then(Commands.literal("storm").executes(c -> storm(c.getSource())))
                                 .then(Commands.literal("tornado").executes(c -> tornado(c.getSource()))))
+                        .then(Commands.literal("show").executes(c -> startShow(c.getSource())))
+                        .then(Commands.literal("fly").executes(c -> fly(c.getSource())))
                         .then(Commands.literal("flow")
                                 .then(Commands.literal("show").executes(c -> showFlow(c.getSource())))
                                 .then(Commands.literal("hide").executes(c -> hideFlow(c.getSource()))))
@@ -254,6 +276,37 @@ public final class VoxelFlowMod implements ModInitializer {
         return 1;
     }
 
+    private static int startShow(CommandSourceStack source) throws CommandSyntaxException {
+        String problem = show.start(source.getPlayerOrException());
+        if (problem != null) {
+            source.sendFailure(Component.literal(problem));
+            return 0;
+        }
+        return 1;
+    }
+
+    private static int fly(CommandSourceStack source) throws CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        if (show.isOn()) {
+            source.sendFailure(Component.literal("There is a show already"));
+            return 0;
+        }
+        if (!escape.fly(player, FLIGHT_TICKS)) {
+            source.sendFailure(Component.literal("Your game needs the mod to steer a TornadoVM"));
+            return 0;
+        }
+        storm(source);
+        return 1;
+    }
+
+    private static void leave(ServerPlayer player) {
+        if (escape.isFlying(player)) {
+            escape.stop(player.level());
+        } else {
+            show.leave(player);
+        }
+    }
+
     private static int showFlow(CommandSourceStack source) throws CommandSyntaxException {
         if (!flow.show(source.getPlayerOrException())) {
             source.sendFailure(Component.literal("Your game needs the mod to show flow fields"));
@@ -296,6 +349,7 @@ public final class VoxelFlowMod implements ModInitializer {
     }
 
     private static int stop(CommandSourceStack source) {
+        show.stop();
         crowds.stop(source.getLevel());
         errands.stop(source.getLevel());
         rumours.stop(source.getLevel());

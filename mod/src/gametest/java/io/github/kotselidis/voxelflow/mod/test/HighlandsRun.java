@@ -1,18 +1,25 @@
 package io.github.kotselidis.voxelflow.mod.test;
 
+import io.github.kotselidis.voxelflow.Steering;
+import io.github.kotselidis.voxelflow.mod.Escape;
 import io.github.kotselidis.voxelflow.mod.Foresight;
 import io.github.kotselidis.voxelflow.mod.VoxelFlowMod;
 import io.github.kotselidis.voxelflow.mod.Whirlwind;
 import io.github.kotselidis.voxelflow.mod.client.Looks;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.CloudStatus;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -31,6 +38,11 @@ public class HighlandsRun extends FilmScene {
     private static final int MAP = 512;
     /** What to play, for a shorter run. "simple" turns improved transparency off. */
     private static final List<String> PARTS = List.of(System.getProperty("voxelflow.parts", "village,walk,flow,tornado,escape,speeds").split(","));
+
+    /** To cut a flight short. */
+    private static final int FLIGHT_SECONDS = Integer.getInteger("voxelflow.flight", 1000);
+
+    private volatile boolean chasing;
 
     public HighlandsRun() {
         super("highlands");
@@ -58,6 +70,117 @@ public class HighlandsRun extends FilmScene {
         }
         if (PARTS.contains("speeds")) {
             speeds();
+        }
+        if (PARTS.contains("fly")) {
+            fly();
+        }
+        if (PARTS.contains("show")) {
+            show();
+        }
+    }
+
+    /** Somebody who goes straight for the nearest villager, but does not turn faster than a hand moves a mouse. */
+    private void chase(Minecraft client) {
+        if (!chasing || client.level == null || client.player == null) {
+            return;
+        }
+        client.options.keyUp.setDown(true);
+        Vec3 at = VoxelFlowMod.escape().place(client.getSingleplayerServer().overworld());
+        if (at == null) {
+            return;
+        }
+        client.level.getEntitiesOfClass(Villager.class, new AABB(at.x, -64, at.z, at.x, 320, at.z).inflate(90, 0, 90),
+                        v -> Escape.isOutdoors(v) && v.onGround()
+                                && Math.hypot(v.getX() - centre.x, v.getZ() - centre.z) < Steering.LIMIT)
+                .stream().min(Comparator.comparingDouble(v -> Math.hypot(v.getX() - at.x, v.getZ() - at.z)))
+                .ifPresent(v -> {
+                    float wanted = (float) Math.toDegrees(Math.atan2(at.x - v.getX(), v.getZ() - at.z));
+                    float turn = Mth.wrapDegrees(wanted - client.player.getYRot());
+                    client.player.setYRot(client.player.getYRot() + Math.clamp(turn, -6f, 6f));
+                });
+    }
+
+    private void takeSeat() {
+        letGo();
+        ClientTickEvents.END_CLIENT_TICK.register(this::chase);
+        move(centre.x, centre.y, centre.z, 180, 0);
+        command("gamemode creative");
+        mc.execute(() -> {
+            mc.options.fov().set(70);
+            if (mc.gui.hud.isHidden()) {
+                mc.gui.hud.toggle();
+            }
+        });
+        sleep(1);
+    }
+
+    /** Waits until the player has landed, and tells how it goes. */
+    private void fly(String name) {
+        chasing = true;
+        for (int s = 0; onServer(server -> VoxelFlowMod.escape().isFlying(player(server))); s++) {
+            sleep(1);
+            if (s == FLIGHT_SECONDS) {
+                // As the player would.
+                mc.execute(() -> mc.options.keyShift.setDown(true));
+                sleep(0.3);
+                mc.execute(() -> mc.options.keyShift.setDown(false));
+            }
+            if (s % 5 == 0) {
+                LOGGER.info(this.<String>onServer(server -> {
+                    ServerLevel level = server.overworld();
+                    Foresight f = VoxelFlowMod.escape().foresight(level);
+                    return String.format("Fly: caught %d; miss learned %.1f rule %.1f; walking %d; tick %.1f ms", VoxelFlowMod.escape().caught(level),
+                            f == null ? 0 : f.learnedMiss(), f == null ? 0 : f.simpleMiss(), VoxelFlowMod.crowds().walking(level), server.getAverageTickTimeNanos() / 1e6);
+                }));
+            }
+            if (s == 14 || s == 40) {
+                screenshot(name);
+            }
+        }
+        chasing = false;
+        mc.execute(() -> mc.options.keyUp.setDown(false));
+        sleep(2);
+        LOGGER.info("Landed: camera with the player {}, at {} from the middle", mc.getCameraEntity() == mc.player, mc.player.position().subtract(centre));
+        screenshot("landed");
+    }
+
+    private void fly() {
+        List<Villager> guests = onServer(server -> spawnCrowd(server.overworld(), 300));
+        takeSeat();
+        for (int i = 0; i < Integer.getInteger("voxelflow.flights", 1); i++) {
+            command("voxelflow fly");
+            sleep(1);
+            fly("fly");
+        }
+        onServer(server -> {
+            guests.forEach(Villager::discard);
+            return null;
+        });
+    }
+
+    private static int everybody(MinecraftServer server) {
+        return server.overworld().getEntities(EntityTypeTest.forClass(Villager.class), Villager::isAlive).size();
+    }
+
+    private void show() {
+        takeSeat();
+        Path film = Path.of("film", "show.mp4").toAbsolutePath();
+        try (FrameRecorder r = PARTS.contains("filmed") ? new FrameRecorder(film) : null) {
+            int before = onServer(HighlandsRun::everybody);
+            command("voxelflow show");
+            for (int s = 0; s < 90 && !onServer(server -> VoxelFlowMod.escape().isFlying(player(server))); s++) {
+                sleep(1);
+                if (s % 7 == 5) {
+                    screenshot("show " + s);
+                    LOGGER.info(this.<String>onServer(server -> String.format("Show: walking %d; tick %.1f ms; %s", VoxelFlowMod.crowds().walking(server.overworld()),
+                            server.getAverageTickTimeNanos() / 1e6, VoxelFlowMod.crowds().solvers().times())));
+                }
+            }
+            fly("flight");
+            sleep(6);
+            LOGGER.info("After the show: on {}, {} villagers instead of {}, look {}, camera with the player {}", VoxelFlowMod.show().isOn(),
+                    onServer(HighlandsRun::everybody), before, Looks.isOn(), mc.getCameraEntity() == mc.player);
+            screenshot("after");
         }
     }
 

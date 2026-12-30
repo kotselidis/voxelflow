@@ -7,6 +7,8 @@ import io.github.kotselidis.voxelflow.forecast.Track;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -14,7 +16,8 @@ import java.util.function.Supplier;
 
 /**
  * Where villagers expect a whirlwind to be, going only by where they have seen it. With a GPU, a network learns its
- * ways on a thread of its own while they watch, and remembers them for the next one. Its forecasts count as long as
+ * ways on a thread of its own while they watch, and remembers them for the next one. Every player who steers has ways
+ * of their own, and so a network of their own. Its forecasts count as long as
  * they are better than the simple guess that the whirlwind keeps turning as it does now. All methods run on the server
  * thread.
  */
@@ -25,18 +28,28 @@ public final class Foresight {
     private static final int ROUNDS = 10;
     /** How much a new miss changes the usual one. */
     private static final double SHARE = 0.08;
+    private static final UUID NOBODY = new UUID(0, 0);
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().name("voxelflow-forecast").daemon().factory());
 
     /** Only touched by the worker. */
     private static final class Learning {
-        private static final Forecaster FORECASTER = start();
+        private static final int REMEMBERED = 4;
+        /** By who steers; the ones used last come last. */
+        private static final LinkedHashMap<UUID, Forecaster> FORECASTERS = new LinkedHashMap<>(8, 0.75f, true);
 
-        private static Forecaster start() {
+        static {
             GpuRuntime.start();
             // Libraries look for their services through this, which would not see inside the mod.
             Thread.currentThread().setContextClassLoader(Forecaster.class.getClassLoader());
-            return new Forecaster();
+        }
+
+        static Forecaster of(UUID pilot) {
+            Forecaster forecaster = FORECASTERS.computeIfAbsent(pilot, id -> new Forecaster());
+            if (FORECASTERS.size() > REMEMBERED) {
+                FORECASTERS.pollFirstEntry();
+            }
+            return forecaster;
         }
     }
 
@@ -44,9 +57,11 @@ public final class Foresight {
     private record Guess(long tick, double[] simple, double[] learned) {
     }
 
+    /** Whose ways these are. */
+    private final UUID pilot;
     // Only touched by the worker.
     private final Track track = new Track();
-    private boolean broken = !GpuRuntime.isAvailable();
+    private volatile boolean broken = !GpuRuntime.isAvailable();
 
     private final AtomicInteger waiting = new AtomicInteger();
     private volatile Guess latest;
@@ -54,10 +69,15 @@ public final class Foresight {
     private double simpleMiss = Double.NaN;
     private double learnedMiss = Double.NaN;
 
+    /** @param pilot who steers the whirlwind, or null when it wanders by itself */
+    Foresight(UUID pilot) {
+        this.pilot = pilot == null ? NOBODY : pilot;
+    }
+
     /** Sees the whirlwind here; called every {@link #TICKS}. */
     void look(long tick, double x, double z) {
         Guess guess = latest;
-        if (guess != null && guess.learned != null && (open.isEmpty() || open.getLast().tick < guess.tick)) {
+        if (guess != null && (guess.learned != null || broken) && (open.isEmpty() || open.getLast().tick < guess.tick)) {
             open.add(guess);
         }
         while (!open.isEmpty() && open.getFirst().tick + 20 * AHEAD <= tick) {
@@ -65,7 +85,9 @@ public final class Foresight {
             // Both are judged by the same moments.
             if (due.tick + 20 * AHEAD == tick) {
                 simpleMiss = usual(simpleMiss, miss(due.simple, x, z));
-                learnedMiss = usual(learnedMiss, miss(due.learned, x, z));
+                if (due.learned != null) {
+                    learnedMiss = usual(learnedMiss, miss(due.learned, x, z));
+                }
             }
         }
         waiting.incrementAndGet();
@@ -104,7 +126,7 @@ public final class Foresight {
 
     private void watch() {
         attempt(() -> {
-            Learning.FORECASTER.watch(track);
+            Learning.of(pilot).watch(track);
             return null;
         });
     }
@@ -112,9 +134,9 @@ public final class Foresight {
     private double[] learn() {
         return attempt(() -> {
             if (track.size() % 2 == 0) {
-                Learning.FORECASTER.learn(ROUNDS);
+                Learning.of(pilot).learn(ROUNDS);
             }
-            return Learning.FORECASTER.forecast(track);
+            return Learning.of(pilot).forecast(track);
         });
     }
 
@@ -154,6 +176,11 @@ public final class Foresight {
 
     public boolean isLearnedBetter() {
         return learnedMiss < simpleMiss;
+    }
+
+    /** By how many blocks villagers are usually wrong after {@link #AHEAD} seconds; NaN while unknown. */
+    double miss() {
+        return isLearnedBetter() ? learnedMiss : simpleMiss;
     }
 
     /** By how many blocks the simple guess is usually off after {@link #AHEAD} seconds; NaN while unknown. */

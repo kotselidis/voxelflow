@@ -64,8 +64,12 @@ public final class CrowdManager {
         /** Returns null when no goal is walkable. */
         CompletableFuture<Crowd.Map2D> solve() {
             Terrain terrain = land.copy();
+            Danger danger = dangers.apply(level);
+            // Nobody should run to a place that is about to be in danger, unless there is no other.
+            List<BlockPos> safe = danger == null ? goals
+                    : goals.stream().filter(g -> danger.distance(g.getX(), g.getZ()) > Escape.FEAR).toList();
             boolean any = false;
-            for (BlockPos goal : goals) {
+            for (BlockPos goal : safe.isEmpty() ? goals : safe) {
                 int x = goal.getX() - originX;
                 int z = goal.getZ() - originZ;
                 if (terrain.isWalkable(x, z)) {
@@ -76,7 +80,6 @@ public final class CrowdManager {
             if (!any) {
                 return null;
             }
-            Danger danger = dangers.apply(level);
             if (danger != null) {
                 danger.mark(terrain, originX, originZ);
             }

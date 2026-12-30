@@ -35,7 +35,7 @@ final class DemoVillage {
     private static final int[] HOUSE_X = {-28, -14, 0, 14, 28};
     private static final int HOUSE_Z = 22;
     private static final int BEDS = 5;
-    private static final List<ResourceKey<VillagerProfession>> TRADES = List.of(
+    static final List<ResourceKey<VillagerProfession>> TRADES = List.of(
             VillagerProfession.FARMER, VillagerProfession.LIBRARIAN, VillagerProfession.BUTCHER,
             VillagerProfession.CLERIC, VillagerProfession.MASON, VillagerProfession.SHEPHERD,
             VillagerProfession.FISHERMAN, VillagerProfession.TOOLSMITH, VillagerProfession.CARTOGRAPHER,
