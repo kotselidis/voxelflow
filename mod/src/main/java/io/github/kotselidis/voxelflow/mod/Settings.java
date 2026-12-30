@@ -17,6 +17,10 @@ public final class Settings {
             voice=
             # A Parakeet speech recognition model, to speak to villagers.
             hearing=
+            # Set to cinematic to start with sun rays, mist and cloud shadows. A key switches them at any time.
+            look=
+            # Set to tornadovm to have a Java kernel paint the TornadoVM, instead of a shader. Needs TornadoVM.
+            graphics=
             """;
 
     private Settings() {

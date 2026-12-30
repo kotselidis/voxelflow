@@ -1,0 +1,335 @@
+{
+  "targets": {
+    "bright": {
+      "width": 640,
+      "height": 360
+    },
+    "near": {
+      "width": 640,
+      "height": 360
+    },
+    "far": {
+      "width": 240,
+      "height": 136
+    },
+    "wide": {
+      "width": 240,
+      "height": 136
+    },
+    "rays": {
+      "width": 480,
+      "height": 270
+    },
+    "picture": {}
+  },
+  "passes": [
+    {
+      "vertex_shader": "minecraft:core/screentriangle",
+      "fragment_shader": "voxelflow:post/bright",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "minecraft:main",
+          "bilinear": true
+        }
+      ],
+      "output": "bright"
+    },
+    {
+      "vertex_shader": "minecraft:core/screentriangle",
+      "fragment_shader": "voxelflow:post/blur",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "bright",
+          "bilinear": true
+        }
+      ],
+      "output": "near",
+      "uniforms": {
+        "BlurConfig": [
+          {
+            "name": "Step",
+            "type": "vec2",
+            "value": [
+              1.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "vertex_shader": "minecraft:core/screentriangle",
+      "fragment_shader": "voxelflow:post/blur",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "near",
+          "bilinear": true
+        }
+      ],
+      "output": "bright",
+      "uniforms": {
+        "BlurConfig": [
+          {
+            "name": "Step",
+            "type": "vec2",
+            "value": [
+              0.0,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "vertex_shader": "minecraft:core/screentriangle",
+      "fragment_shader": "voxelflow:post/blur",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "bright",
+          "bilinear": true
+        }
+      ],
+      "output": "far",
+      "uniforms": {
+        "BlurConfig": [
+          {
+            "name": "Step",
+            "type": "vec2",
+            "value": [
+              2.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "vertex_shader": "minecraft:core/screentriangle",
+      "fragment_shader": "voxelflow:post/blur",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "far",
+          "bilinear": true
+        }
+      ],
+      "output": "wide",
+      "uniforms": {
+        "BlurConfig": [
+          {
+            "name": "Step",
+            "type": "vec2",
+            "value": [
+              0.0,
+              1.5
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "vertex_shader": "minecraft:core/screentriangle",
+      "fragment_shader": "voxelflow:post/rays",
+      "inputs": [
+        {
+          "sampler_name": "Depth",
+          "target": "minecraft:main",
+          "use_depth_buffer": true
+        }
+      ],
+      "output": "rays",
+      "uniforms": {
+        "View": [
+          {
+            "name": "Unproject",
+            "type": "matrix4x4",
+            "value": [
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0
+            ]
+          },
+          {
+            "name": "Sun",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "SunWay",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "Camera",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "Mood",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "vertex_shader": "minecraft:core/screentriangle",
+      "fragment_shader": "voxelflow:post/cinematic",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "minecraft:main"
+        },
+        {
+          "sampler_name": "Depth",
+          "target": "minecraft:main",
+          "use_depth_buffer": true
+        },
+        {
+          "sampler_name": "Near",
+          "target": "bright",
+          "bilinear": true
+        },
+        {
+          "sampler_name": "Wide",
+          "target": "wide",
+          "bilinear": true
+        },
+        {
+          "sampler_name": "Rays",
+          "target": "rays",
+          "bilinear": true
+        }
+      ],
+      "output": "picture",
+      "uniforms": {
+        "View": [
+          {
+            "name": "Unproject",
+            "type": "matrix4x4",
+            "value": [
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0,
+              0,
+              0,
+              0,
+              0,
+              1.0
+            ]
+          },
+          {
+            "name": "Sun",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "SunWay",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "Camera",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "name": "Mood",
+            "type": "vec4",
+            "value": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "vertex_shader": "minecraft:core/screentriangle",
+      "fragment_shader": "minecraft:post/blit",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "picture"
+        }
+      ],
+      "output": "minecraft:main",
+      "uniforms": {
+        "BlitConfig": [
+          {
+            "name": "ColorModulate",
+            "type": "vec4",
+            "value": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

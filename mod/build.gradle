@@ -19,6 +19,7 @@ loom {
             vmArgs rootProject.tornadoArgs
             if (project.hasProperty('model')) vmArg "-Dvoxelflow.model=${project.property('model')}"
             if (project.hasProperty('voice')) vmArg "-Dvoxelflow.voice=${project.property('voice')}"
+            if (project.hasProperty('graphics')) vmArg "-Dvoxelflow.graphics=${project.property('graphics')}"
             if (project.hasProperty('hearing')) vmArg "-Dvoxelflow.hearing=${project.property('hearing')}"
             // Fabric hides everything outside the game and its mods unless told otherwise.
             if (rootProject.tornadoJars) vmArg "-Dfabric.systemLibraries=${rootProject.tornadoJars.join(File.pathSeparator)}"
@@ -38,8 +39,9 @@ loom {
             vmArg "-Dvoxelflow.scene=${project.findProperty('scene') ?: 'storm'}"
             // Twice as many pixels in each direction on a high-density display.
             if (project.findProperty('scene') == 'film') programArgs '--width', '960', '--height', '540'
+            if (project.hasProperty('parts')) vmArg "-Dvoxelflow.parts=${project.property('parts')}"
             if (project.hasProperty('rehearse')) vmArg '-Dvoxelflow.rehearse=true'
-            if (project.findProperty('scene') in ['story', 'live']) programArgs '--width', '1280', '--height', '720'
+            if (project.findProperty('scene') in ['story', 'live', 'highlands']) programArgs '--width', '1280', '--height', '720'
             runDir 'build/demo'
         }
     }

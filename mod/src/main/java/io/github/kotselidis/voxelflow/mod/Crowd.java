@@ -2,6 +2,7 @@ package io.github.kotselidis.voxelflow.mod;
 
 import io.github.kotselidis.voxelflow.FlowField;
 import io.github.kotselidis.voxelflow.Terrain;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -43,6 +44,7 @@ public final class Crowd {
     }
 
     private final ServerLevel level;
+    private final BlockPos goal;
     private final int originX;
     private final int originZ;
     private final Supplier<CompletableFuture<Map2D>> solver;
@@ -60,9 +62,10 @@ public final class Crowd {
      * @param solver     reads the terrain and starts solving; null when the goal is no longer walkable
      * @param refreshing whether to look at the terrain again now and then
      */
-    Crowd(ServerLevel level, int originX, int originZ, List<? extends Mob> mobs, boolean refreshing,
+    Crowd(ServerLevel level, BlockPos goal, int originX, int originZ, List<? extends Mob> mobs, boolean refreshing,
           CompletableFuture<Map2D> first, Supplier<CompletableFuture<Map2D>> solver) {
         this.level = level;
+        this.goal = goal;
         this.originX = originX;
         this.originZ = originZ;
         this.solver = solver;
@@ -102,6 +105,23 @@ public final class Crowd {
 
     ServerLevel level() {
         return level;
+    }
+
+    BlockPos goal() {
+        return goal;
+    }
+
+    int originX() {
+        return originX;
+    }
+
+    int originZ() {
+        return originZ;
+    }
+
+    /** The field the crowd follows, or null while the first one is being solved. */
+    Map2D map() {
+        return map;
     }
 
     /** Returns false once nobody is left walking. */
@@ -163,8 +183,12 @@ public final class Crowd {
         }
         mob.getNavigation().stop();
         // The height of the next step is what makes a mob jump up to it.
-        mob.getMoveControl().setWantedPosition(toX, level.getMinY() + map.terrain.height(stepX, stepZ), toZ,
-                mob instanceof Villager ? VILLAGER_SPEED : SPEED);
+        int floor = level.getMinY() + map.terrain.height(stepX, stepZ);
+        mob.getMoveControl().setWantedPosition(toX, floor, toZ, mob instanceof Villager ? VILLAGER_SPEED : SPEED);
+        // Not when the step lies across a corner, though, which is too far away for the game to jump by itself.
+        if (mob.horizontalCollision && mob.onGround() && floor - mob.getY() > mob.maxUpStep()) {
+            mob.getJumpControl().jump();
+        }
         return true;
     }
 

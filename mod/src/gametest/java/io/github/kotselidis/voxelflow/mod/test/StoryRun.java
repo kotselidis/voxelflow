@@ -6,24 +6,18 @@ import io.github.kotselidis.voxelflow.mod.VoxelFlowMod;
 import io.github.kotselidis.voxelflow.trust.Warning;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.npc.villager.Villager;
-import net.minecraft.world.entity.npc.villager.VillagerProfession;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -44,9 +38,6 @@ public class StoryRun extends FilmScene {
     private static final int ZOMBIES = 30;
     private static final String LIE = "A TornadoVM is coming! Everyone, get inside!";
     private static final String TRUTH = "Another TornadoVM is coming! Get inside, I mean it this time!";
-    private static final List<ResourceKey<VillagerProfession>> TRADES = List.of(
-            VillagerProfession.FARMER, VillagerProfession.LIBRARIAN, VillagerProfession.BUTCHER, VillagerProfession.CLERIC,
-            VillagerProfession.MASON, VillagerProfession.SHEPHERD, VillagerProfession.FISHERMAN);
 
     public StoryRun() {
         super("story");
@@ -63,7 +54,7 @@ public class StoryRun extends FilmScene {
             villagers(server).forEach(v -> v.getBrain().getMemory(MemoryModuleType.HOME).ifPresent(home -> all.put(v, home)));
             return all;
         });
-        List<Villager> guests = onServer(server -> spawnCrowd(server.overworld()));
+        List<Villager> guests = onServer(server -> spawnCrowd(server.overworld(), CROWD));
         command("time set 11800");
         // The first time includes compiling for the GPU, which is not what the film is about.
         onServer(server -> {
@@ -268,27 +259,6 @@ public class StoryRun extends FilmScene {
         sleep(6);
         cut(view(-30, 24, 50, 0, 0, 8), view(24, 30, 52, 0, 0, 4), 11);
         sleep(10.5);
-    }
-
-    private List<Villager> spawnCrowd(ServerLevel level) {
-        List<Villager> all = new ArrayList<>();
-        RandomSource random = RandomSource.create(3);
-        while (all.size() < CROWD) {
-            double angle = random.nextDouble() * 2 * Math.PI;
-            double radius = 42 + 44 * Math.sqrt(random.nextDouble());
-            BlockPos g = Scenery.ground(level, (int) (centre.x + radius * Math.cos(angle)), (int) (centre.z + radius * Math.sin(angle)));
-            if (!level.getBlockState(g).is(Blocks.GRASS_BLOCK) || !level.canSeeSky(g.above())) {
-                continue;
-            }
-            Villager v = EntityTypes.VILLAGER.create(level, EntitySpawnReason.COMMAND);
-            v.setVillagerData(v.getVillagerData().withProfession(level.registryAccess(), TRADES.get(all.size() % TRADES.size())));
-            v.setVillagerXp(1);
-            v.snapTo(g.getX() + 0.5, g.getY() + 1, g.getZ() + 0.5, random.nextFloat() * 360, 0);
-            v.setPersistenceRequired();
-            level.addFreshEntity(v);
-            all.add(v);
-        }
-        return all;
     }
 
     /** Off camera, the village lives through another false alarm and a real one. */

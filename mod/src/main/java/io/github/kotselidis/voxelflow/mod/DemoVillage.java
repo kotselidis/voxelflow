@@ -16,16 +16,22 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.levelgen.Heightmap;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** Ten houses around a square, with fifty villagers who each have a bed. */
+/**
+ * Ten houses around a square, with fifty villagers who each have a bed. On a hillside every building gets a terrace
+ * of its own, and steps lead from one to the next.
+ */
 final class DemoVillage {
     static final int WIDTH = 80;
     static final int DEPTH = 64;
+    /** Room around the buildings for the land to run out into the landscape. */
+    private static final int MARGIN = 14;
+    private static final int ROAD_WEST = -30;
+    private static final int ROAD_EAST = 32;
+    private static final int CHURCH_X = -34;
     private static final int[] HOUSE_X = {-28, -14, 0, 14, 28};
     private static final int HOUSE_Z = 22;
     private static final int BEDS = 5;
@@ -36,55 +42,91 @@ final class DemoVillage {
             VillagerProfession.LEATHERWORKER);
 
     private final ServerLevel level;
-    private final BlockPos ground;
+    private final BlockPos centre;
+    private final Site site;
     private final List<BlockPos> beds = new ArrayList<>();
+    /** The y of the ground under whatever is being built. */
+    private int base;
 
-    private DemoVillage(ServerLevel level, BlockPos ground) {
+    private DemoVillage(ServerLevel level, BlockPos centre, Site site) {
         this.level = level;
-        this.ground = ground;
+        this.centre = centre;
+        this.site = site;
     }
 
-    /** Builds only on flat, empty ground, so that it never damages anything. Returns false otherwise. */
-    static boolean build(ServerLevel level, BlockPos centre) {
-        Integer top = flatGround(level, centre);
-        if (top == null) {
-            return false;
-        }
-        DemoVillage village = new DemoVillage(level, new BlockPos(centre.getX(), top, centre.getZ()));
+    /** Builds only on natural, dry ground, so that it never damages anything. */
+    static void build(ServerLevel level, BlockPos centre) throws Site.Unsuitable {
+        DemoVillage village = new DemoVillage(level, centre, new Site(level, centre, WIDTH / 2 + MARGIN, DEPTH / 2 + MARGIN));
+        village.plan();
         village.square();
         for (int i = 0; i < HOUSE_X.length; i++) {
             village.house(HOUSE_X[i], -HOUSE_Z, 1, i);
             village.house(HOUSE_X[i], HOUSE_Z, -1, i + HOUSE_X.length);
         }
-        village.church(-34);
+        village.church(CHURCH_X);
         village.villagers();
-        return true;
     }
 
-    private static Integer flatGround(ServerLevel level, BlockPos centre) {
-        Integer top = null;
-        for (int z = -DEPTH / 2; z < DEPTH / 2; z++) {
-            for (int x = -WIDTH / 2; x < WIDTH / 2; x++) {
-                int wx = centre.getX() + x;
-                int wz = centre.getZ() + z;
-                LevelChunk chunk = level.getChunkSource().getChunkNow(wx >> 4, wz >> 4);
-                if (chunk == null) {
-                    return null;
+    /** Gives the square, the road, the buildings and the paths their heights, each as close to the land as steps allow. */
+    private void plan() throws Site.Unsuitable {
+        int middle = site.median(-13, -9, 13, 9);
+        site.fix(-14, -10, 14, 10, middle);
+        int[] road = new int[WIDTH + 1];
+        for (int side : new int[]{-1, 1}) {
+            int y = middle;
+            for (int x = 0; x <= WIDTH / 2; x++) {
+                // One step every other block.
+                if (x > 14 && x % 2 == 0 && x <= (side < 0 ? -ROAD_WEST - 2 : ROAD_EAST)) {
+                    y += Integer.signum(site.median(side * x - 1, -2, side * x + 1, 2) - y);
                 }
-                int surface = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, wx & 15, wz & 15);
-                int solid = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR, wx & 15, wz & 15);
-                if (surface != solid || top != null && top != surface) {
-                    return null;
-                }
-                top = surface;
+                road[WIDTH / 2 + side * x] = y;
             }
         }
-        return top;
+        int church = road[WIDTH / 2 + ROAD_WEST];
+        site.fix(CHURCH_X - 5, -5, CHURCH_X + 5, 5, church);
+        for (int x = ROAD_WEST; x <= ROAD_EAST; x++) {
+            site.fix(x, -2, x, 2, road[WIDTH / 2 + x]);
+        }
+        for (int cx : HOUSE_X) {
+            for (int side : new int[]{-1, 1}) {
+                boolean atSquare = Math.abs(cx) <= 14;
+                int from = atSquare ? 10 : 2;
+                int start = atSquare ? middle : road[WIDTH / 2 + cx];
+                int door = HOUSE_Z - 5;
+                int most = door - from - 1;
+                int wanted = side < 0 ? site.median(cx - 5, -HOUSE_Z - 5, cx + 5, -HOUSE_Z + 5)
+                        : site.median(cx - 5, HOUSE_Z - 5, cx + 5, HOUSE_Z + 5);
+                int y = Math.clamp(wanted, start - most, start + most);
+                site.fix(cx - 5, side * HOUSE_Z - 5, cx + 5, side * HOUSE_Z + 5, y);
+                for (int z = from + 1; z < door; z++) {
+                    int step = Math.round(start + (y - start) * (z - from) / (float) (door - from));
+                    site.fix(cx - 1, side * z, cx + 1, side * z, step);
+                }
+            }
+        }
+        site.shape();
+        base = middle;
     }
 
-    /** {@code y} counts from the ground block, so 1 is the first block above it. */
+    /** {@code y} counts from the ground of the current building, so 1 is the first block above it. */
     private void set(int x, int y, int z, BlockState state) {
-        level.setBlock(ground.offset(x, y, z), state, Block.UPDATE_CLIENTS);
+        level.setBlock(at(x, y, z), state, Block.UPDATE_CLIENTS);
+    }
+
+    private BlockPos at(int x, int y, int z) {
+        return new BlockPos(centre.getX() + x, base + y, centre.getZ() + z);
+    }
+
+    /** One block of road, with a stair where it climbs. */
+    private void pave(int x, int z, Direction along) {
+        base = site.height(x, z);
+        BlockState state = Blocks.DIRT_PATH.defaultBlockState();
+        for (Direction uphill : new Direction[]{along, along.getOpposite()}) {
+            if (site.height(x - uphill.getStepX(), z - uphill.getStepZ()) == base - 1) {
+                state = Blocks.COBBLESTONE_STAIRS.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, uphill);
+            }
+        }
+        set(x, 0, z, state);
     }
 
     private void set(int x, int y, int z, Block block) {
@@ -100,13 +142,6 @@ final class DemoVillage {
                 }
             }
         }
-        for (int x = -30; x <= 32; x++) {
-            for (int z = -1; z <= 1; z++) {
-                if (Math.abs(x) > 13) {
-                    set(x, 0, z, Blocks.DIRT_PATH);
-                }
-            }
-        }
         for (int x : new int[]{-10, 10}) {
             for (int z : new int[]{-7, 7}) {
                 set(x, 1, z, Blocks.OAK_LOG);
@@ -117,6 +152,13 @@ final class DemoVillage {
         for (int x : new int[]{-7, 5}) {
             stall(x, -5);
             stall(x, 5);
+        }
+        for (int x = ROAD_WEST; x <= ROAD_EAST; x++) {
+            for (int z = -1; z <= 1; z++) {
+                if (Math.abs(x) > 13) {
+                    pave(x, z, Direction.EAST);
+                }
+            }
         }
     }
 
@@ -131,6 +173,7 @@ final class DemoVillage {
 
     /** @param front the direction of the door along z, towards the square */
     private void house(int cx, int cz, int front, int number) {
+        base = site.height(cx, cz);
         for (int z = -4; z <= 4; z++) {
             for (int x = -4; x <= 4; x++) {
                 boolean wallX = Math.abs(x) == 4;
@@ -166,16 +209,17 @@ final class DemoVillage {
             int x = cx + i - BEDS / 2;
             set(x, 1, cz - 2 * front, state.setValue(BlockStateProperties.BED_PART, BedPart.FOOT));
             set(x, 1, cz - 3 * front, state.setValue(BlockStateProperties.BED_PART, BedPart.HEAD));
-            beds.add(ground.offset(x, 1, cz - 3 * front));
+            beds.add(at(x, 1, cz - 3 * front));
         }
         for (int z = cz + 5 * front; Math.abs(z) > 1; z -= Integer.signum(z)) {
             if (Math.abs(z) > 9 || Math.abs(cx) > 13) {
-                set(cx, 0, z, Blocks.DIRT_PATH);
+                pave(cx, z, Direction.SOUTH);
             }
         }
     }
 
     private void church(int cx) {
+        base = site.height(cx, 0);
         for (int z = -4; z <= 4; z++) {
             for (int x = -4; x <= 4; x++) {
                 int rim = Math.max(Math.abs(x), Math.abs(z));
@@ -202,7 +246,7 @@ final class DemoVillage {
             // A sunflower spiral spreads them evenly over the square and around it.
             double radius = 2.5 + 1.9 * Math.sqrt(i);
             double angle = i * 2.39996;
-            BlockPos spot = free(ground.offset((int) (radius * Math.cos(angle)), 1, (int) (radius * Math.sin(angle))));
+            BlockPos spot = free((int) (radius * Math.cos(angle)), (int) (radius * Math.sin(angle)));
             Villager villager = EntityTypes.VILLAGER.spawn(level, spot, EntitySpawnReason.COMMAND);
             if (villager == null) {
                 continue;
@@ -215,10 +259,15 @@ final class DemoVillage {
         }
     }
 
-    private BlockPos free(BlockPos spot) {
-        while (!level.getBlockState(spot).isAir() || !level.getBlockState(spot.above()).isAir()) {
-            spot = spot.east();
+    /** The nearest open ground to the east. */
+    private BlockPos free(int x, int z) {
+        while (true) {
+            base = site.height(x, z);
+            BlockPos spot = at(x, 1, z);
+            if (level.getBlockState(spot).isAir() && level.getBlockState(spot.above()).isAir()) {
+                return spot;
+            }
+            x++;
         }
-        return spot;
     }
 }

@@ -38,6 +38,7 @@ public final class VoxelFlowMod implements ModInitializer {
     private static VillagerDialogue dialogue;
     private static Rumours rumours;
     private static TrustMarkers markers;
+    private static FlowView flow;
 
     /** The running server's crowds. */
     public static CrowdManager crowds() {
@@ -76,6 +77,8 @@ public final class VoxelFlowMod implements ModInitializer {
         Names.register();
         Trust.register();
         Speech.register();
+        FlowView.register();
+        Whirlwind.register();
         LOGGER.info("GPU flow fields {}", GpuRuntime.isAvailable() ? "available" : "unavailable, using the CPU");
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             crowds = new CrowdManager();
@@ -85,6 +88,7 @@ public final class VoxelFlowMod implements ModInitializer {
             dialogue = VillagerDialogue.start(server);
             rumours = new Rumours(errands, bubbles);
             markers = new TrustMarkers(trust);
+            flow = new FlowView(crowds);
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             crowds.close();
@@ -102,6 +106,7 @@ public final class VoxelFlowMod implements ModInitializer {
             rumours.tick(level);
             bubbles.tick(level);
             markers.tick(level);
+            flow.tick(level);
         });
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> {
             dispatcher.register(Commands.literal("talk")
@@ -118,7 +123,11 @@ public final class VoxelFlowMod implements ModInitializer {
                                         .executes(c -> gather(c.getSource(),
                                                 IntegerArgument.getInteger(c, "chunks")))))
                         .then(Commands.literal("demo").executes(c -> demo(c.getSource()))
-                                .then(Commands.literal("storm").executes(c -> storm(c.getSource()))))
+                                .then(Commands.literal("storm").executes(c -> storm(c.getSource())))
+                                .then(Commands.literal("tornado").executes(c -> tornado(c.getSource()))))
+                        .then(Commands.literal("flow")
+                                .then(Commands.literal("show").executes(c -> showFlow(c.getSource())))
+                                .then(Commands.literal("hide").executes(c -> hideFlow(c.getSource()))))
                         .then(Commands.literal("trust").executes(c -> trust(c.getSource()))
                                 .then(Commands.literal("show").executes(c -> show(c.getSource())))
                                 .then(Commands.literal("hide").executes(c -> hide(c.getSource()))))
@@ -198,9 +207,11 @@ public final class VoxelFlowMod implements ModInitializer {
 
     private static int demo(CommandSourceStack source) {
         BlockPos centre = BlockPos.containing(source.getPosition());
-        if (!DemoVillage.build(source.getLevel(), centre)) {
-            source.sendFailure(Component.literal("Needs " + DemoVillage.WIDTH + " by " + DemoVillage.DEPTH
-                    + " blocks of loaded, flat, empty ground, such as a superflat world"));
+        try {
+            DemoVillage.build(source.getLevel(), centre);
+        } catch (Site.Unsuitable e) {
+            source.sendFailure(Component.literal("Cannot build the village: " + e.getMessage()
+                    + ". It needs " + DemoVillage.WIDTH + " by " + DemoVillage.DEPTH + " blocks of dry, natural ground"));
             return 0;
         }
         source.getServer().setWeatherParameters(20 * 600, 0, false, false);
@@ -211,6 +222,29 @@ public final class VoxelFlowMod implements ModInitializer {
     private static int storm(CommandSourceStack source) {
         source.getServer().setWeatherParameters(0, 20 * 300, true, true);
         source.sendSuccess(() -> Component.literal("A storm is coming"), true);
+        return 1;
+    }
+
+    private static int tornado(CommandSourceStack source) {
+        storm(source);
+        ServerLevel level = source.getLevel();
+        new Whirlwind(source.getPosition().x, source.getPosition().z, level.getGameTime(), Whirlwind.TICKS).send(level);
+        source.sendSuccess(() -> Component.literal("A TornadoVM is coming"), true);
+        return 1;
+    }
+
+    private static int showFlow(CommandSourceStack source) throws CommandSyntaxException {
+        if (!flow.show(source.getPlayerOrException())) {
+            source.sendFailure(Component.literal("Your game needs the mod to show flow fields"));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Showing the way that crowds take"), false);
+        return 1;
+    }
+
+    private static int hideFlow(CommandSourceStack source) throws CommandSyntaxException {
+        flow.hide(source.getPlayerOrException());
+        source.sendSuccess(() -> Component.literal("Hidden"), false);
         return 1;
     }
 
@@ -229,6 +263,7 @@ public final class VoxelFlowMod implements ModInitializer {
         crowds.stop(source.getLevel());
         errands.stop(source.getLevel());
         rumours.stop(source.getLevel());
+        new Whirlwind(0, 0, 0, 0).send(source.getLevel());
         source.sendSuccess(() -> Component.literal("Stopped"), true);
         return 1;
     }

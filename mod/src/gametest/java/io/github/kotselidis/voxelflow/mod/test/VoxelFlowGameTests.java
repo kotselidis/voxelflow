@@ -69,6 +69,25 @@ public class VoxelFlowGameTests {
         });
     }
 
+    /** Every step up lies across a corner, with higher ground on both sides of it. */
+    @GameTest(skyAccess = true, maxTicks = 400)
+    public void villagersClimbAHillDiagonally(GameTestHelper helper) {
+        for (int x = 0; x < 8; x++) {
+            for (int z = 0; z < 8; z++) {
+                for (int y = 0; y <= Math.max(x, z) / 2; y++) {
+                    helper.setBlock(x, y, z, Blocks.STONE);
+                }
+            }
+        }
+        Villager villager = helper.spawn(EntityTypes.VILLAGER, 1, 1, 1);
+        // Right in the corner.
+        villager.snapTo(villager.getX() + 0.2, villager.getY(), villager.getZ() + 0.2);
+        BlockPos goal = helper.absolutePos(new BlockPos(7, 4, 7));
+        helper.assertTrue(VoxelFlowMod.crowds().gather(helper.getLevel(), goal, 64, List.of(villager)) != null, "goal should be walkable");
+        helper.succeedWhen(() -> helper.assertTrue(
+                villager.distanceToSqr(goal.getX() + 0.5, goal.getY(), goal.getZ() + 0.5) < 6, "villager has not arrived"));
+    }
+
     @GameTest(skyAccess = true, maxTicks = 800)
     public void aCrowdNoticesANewWall(GameTestHelper helper) {
         floor(helper);

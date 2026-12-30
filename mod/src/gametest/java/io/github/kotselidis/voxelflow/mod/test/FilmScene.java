@@ -9,15 +9,21 @@ import io.github.kotselidis.voxelflow.voice.WavFile;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Marker;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -41,6 +47,10 @@ import java.util.stream.Stream;
 
 /** Films the demo village with a moving camera and nothing else on screen. Needs ffmpeg. */
 abstract class FilmScene extends ClientScene {
+    private static final List<ResourceKey<VillagerProfession>> TRADES = List.of(
+            VillagerProfession.FARMER, VillagerProfession.LIBRARIAN, VillagerProfession.BUTCHER, VillagerProfession.CLERIC,
+            VillagerProfession.MASON, VillagerProfession.SHEPHERD, VillagerProfession.FISHERMAN);
+
     /** Text added to the finished film. */
     record Caption(String text, boolean title, double from, double to) {
     }
@@ -124,11 +134,16 @@ abstract class FilmScene extends ClientScene {
     }
 
     private void settle() {
-        command("gamerule spawn_mobs false");
-        command("gamerule advance_time false");
         command("time set 9000");
         command("voxelflow demo");
         sleep(3);
+        direct();
+    }
+
+    /** Takes the camera, once the village stands. */
+    void direct() {
+        command("gamerule spawn_mobs false");
+        command("gamerule advance_time false");
         if (!isDirected()) {
             return;
         }
@@ -146,6 +161,28 @@ abstract class FilmScene extends ClientScene {
             }
             mc.options.fov().set(55);
         });
+    }
+
+    /** Guests on open grass all around the village. */
+    List<Villager> spawnCrowd(ServerLevel level, int count) {
+        List<Villager> all = new ArrayList<>();
+        RandomSource random = RandomSource.create(3);
+        while (all.size() < count) {
+            double angle = random.nextDouble() * 2 * Math.PI;
+            double radius = 42 + 44 * Math.sqrt(random.nextDouble());
+            BlockPos g = Scenery.ground(level, (int) (centre.x + radius * Math.cos(angle)), (int) (centre.z + radius * Math.sin(angle)));
+            if (!level.getBlockState(g).is(Blocks.GRASS_BLOCK) || !level.canSeeSky(g.above())) {
+                continue;
+            }
+            Villager v = EntityTypes.VILLAGER.create(level, EntitySpawnReason.COMMAND);
+            v.setVillagerData(v.getVillagerData().withProfession(level.registryAccess(), TRADES.get(all.size() % TRADES.size())));
+            v.setVillagerXp(1);
+            v.snapTo(g.getX() + 0.5, g.getY() + 1, g.getZ() + 0.5, random.nextFloat() * 360, 0);
+            v.setPersistenceRequired();
+            level.addFreshEntity(v);
+            all.add(v);
+        }
+        return all;
     }
 
     /** Puts a villager in front of the player, where it waits for its cue. */

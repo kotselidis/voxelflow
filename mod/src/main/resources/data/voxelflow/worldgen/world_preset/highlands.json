@@ -1,0 +1,73 @@
+{
+  "dimensions": {
+    "minecraft:overworld": {
+      "type": "minecraft:overworld",
+      "generator": {
+        "type": "minecraft:noise",
+        "biome_source": {
+          "type": "minecraft:multi_noise",
+          "biomes": [
+            {
+              "biome": "voxelflow:blossom_hills",
+              "parameters": {
+                "temperature": 0.35,
+                "humidity": 0.0,
+                "continentalness": 0.0,
+                "erosion": 0.0,
+                "depth": 0.0,
+                "weirdness": 0.0,
+                "offset": 0.0
+              }
+            },
+            {
+              "biome": "voxelflow:high_meadow",
+              "parameters": {
+                "temperature": 0.0,
+                "humidity": 0.0,
+                "continentalness": 0.0,
+                "erosion": 0.0,
+                "depth": 0.0,
+                "weirdness": 0.0,
+                "offset": 0.0
+              }
+            },
+            {
+              "biome": "voxelflow:flower_hills",
+              "parameters": {
+                "temperature": -0.35,
+                "humidity": 0.0,
+                "continentalness": 0.0,
+                "erosion": 0.0,
+                "depth": 0.0,
+                "weirdness": 0.0,
+                "offset": 0.0
+              }
+            }
+          ]
+        },
+        "settings": "voxelflow:highlands"
+      }
+    },
+    "minecraft:the_end": {
+      "type": "minecraft:the_end",
+      "generator": {
+        "type": "minecraft:noise",
+        "biome_source": {
+          "type": "minecraft:the_end"
+        },
+        "settings": "minecraft:end"
+      }
+    },
+    "minecraft:the_nether": {
+      "type": "minecraft:the_nether",
+      "generator": {
+        "type": "minecraft:noise",
+        "biome_source": {
+          "type": "minecraft:multi_noise",
+          "preset": "minecraft:nether"
+        },
+        "settings": "minecraft:nether"
+      }
+    }
+  }
+}

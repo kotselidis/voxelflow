@@ -1,3 +1,8 @@
 {
+  "biome.voxelflow.blossom_hills": "Blossom Hills",
+  "biome.voxelflow.flower_hills": "Flower Hills",
+  "biome.voxelflow.high_meadow": "High Meadow",
+  "generator.voxelflow.highlands": "VoxelFlow Highlands",
+  "key.voxelflow.look": "Cinematic Look",
   "key.voxelflow.speak": "Speak to a Villager"
 }

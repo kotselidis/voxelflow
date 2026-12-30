@@ -37,7 +37,7 @@ public final class CrowdManager {
             return null;
         }
         mobs.forEach(this::release);
-        Crowd crowd = new Crowd(level, originX, originZ, mobs, size <= REFRESH_LIMIT, first,
+        Crowd crowd = new Crowd(level, goal, originX, originZ, mobs, size <= REFRESH_LIMIT, first,
                 () -> plan(level, goal, originX, originZ, size));
         crowds.add(crowd);
         return crowd;
@@ -57,6 +57,11 @@ public final class CrowdManager {
     /** How long the latest flow field took to solve. */
     public double lastSolveMillis() {
         return lastSolveMillis;
+    }
+
+    /** The crowd that was called last, or null when nobody is walking. */
+    Crowd latest(ServerLevel level) {
+        return crowds.reversed().stream().filter(crowd -> crowd.level() == level).findFirst().orElse(null);
     }
 
     boolean isWalking(Mob mob) {
