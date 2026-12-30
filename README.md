@@ -20,6 +20,8 @@ Crowds and conversation for voxel worlds, in Java, running on the GPU through [T
 
 **Light.** Shaders show the flow field as light that runs over the ground to where the crowd is going, whip up a TornadoVM under a slowly turning storm cloud, and give the whole game a cinematic look: sun rays, valley mist, shadows from the sun and from clouds, and darker corners. In the rain the ground gets wet, and puddles mirror the houses and the sky. Lightning lights up the cloud, the TornadoVM and the land around it. They need no other mod. With `graphics=tornadovm`, TornadoVM itself paints the TornadoVM: a Java kernel follows the line of sight through every pixel, up to sixty times a second. Another one whirls up to 32,768 leaves, petals and bits of the ground around it, in the colours of the blocks below.
 
+**Faces.** Villagers show how they feel. They blink, glance around, look at whoever is talking and frown at news they do not believe, and their lips move with their voices. They have hands to talk with, knees to run on, and throw their arms up when a TornadoVM comes. The faces are made from the villager texture you have, so clothes and resource packs still fit. Children, and villagers more than 40 blocks away, look as they always did.
+
 **Escape.** Villagers who are outside run from a TornadoVM. As it moves, their flow field is solved again five times a second, so their ways bend around it and around where they expect it next. Nobody tells them where it is going: a recurrent network learns its ways while they watch, through [jitNN](https://github.com/beestream-ai/jitNN) on the GPU, and gets better with every TornadoVM. You can steer one yourself and try to catch them, while they learn your habits.
 
 - `core`: the flow-field solvers. No Minecraft dependency.
@@ -84,6 +86,7 @@ python3 film/edit.py --live                           # adds the voices to your 
 - Press **K** to switch the cinematic look on or off. `look=cinematic` in `config/voxelflow.properties` starts with it on. Shadows and reflections only know what is in the picture, so they may change at its edges. *Hide Lightning Flashes* in the accessibility settings turns the flashes off.
 - Press **J** to switch between solving flow fields on the GPU and on the CPU. The fields are the same, only the time differs. This needs the permission to use `/voxelflow`
 - `graphics=tornadovm` in the same file has Java kernels on TornadoVM paint the TornadoVM, instead of a shader, and move the debris around it. Without TornadoVM the shader does it anyway, and there is no debris. In the demo scenes, `-Pgraphics=tornadovm` does the same.
+- `villagers=plain` in the same file draws villagers as the game does, for example for a resource pack that changes their shape. In the demo scenes, `-Pvillagers=plain` does the same.
 - `/talk <message>` speaks to the nearest villager within 6 blocks; the answer appears above its head as it is written, and in chat for everyone within 16 blocks
 - `/gossip <story>` tells the nearest villager a story, which six villagers in turn retell in their own way
 
@@ -182,6 +185,8 @@ Frames per second in the highlands scene with 50 villagers and the cinematic loo
 | Storm and TornadoVM, painted by TornadoVM, with debris | 115 | 120 |
 | Storm and TornadoVM, drawn by the shader | 103 | 120 |
 
+1,200 villagers standing close together right in front of the camera, with the cinematic look and improved transparency, run at 81 frames per second, and at 113 with `villagers=plain`.
+
 With `graphics=tornadovm`, painting one picture of 480×672 pixels takes 1.2 ms including transfers, and no frame waits for it.
 
 Requests understood correctly, on 60 phrases that were not used while writing the prompt. A false alarm is ordinary chat mistaken for a request.
@@ -241,7 +246,7 @@ Writing down what a player says took 0.1 to 0.3 seconds in the game. On 62 short
 - The speech model has one English voice. Villagers differ in pitch and speed, and unusual words may be mispronounced.
 - The microphone is only open while the key is held, and recordings stay in memory, except in a live take, which saves them with the film. The words are sent to the game's server like any other chat.
 - Villagers' voices from loudspeakers can reach the microphone. Headphones help.
-- Only players who have the mod installed hear the voices.
+- Only players who have the mod installed hear the voices and see the faces.
 - Replies are checked against a short list of unsuitable words, which will not catch everything.
 - Unloaded chunks count as blocked.
 - Villagers answer one at a time, and forget conversations, though not false alarms, when the server stops.

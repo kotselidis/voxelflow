@@ -32,6 +32,8 @@ public final class Escape {
     private static final int SPACING = 36;
     private static final int LOOK_TICKS = 5;
     private static final int SCORE_TICKS = 10;
+    /** How long the fright lasts once it is gone. */
+    private static final int FRIGHT_TICKS = 40;
     /** Villagers this close to the middle count for the score. */
     private static final double CROWD_RADIUS = 128;
     /** How much farther than it should a steered whirlwind may get in one step. */
@@ -231,6 +233,9 @@ public final class Escape {
             }
         }
         for (Villager villager : near(level, danger)) {
+            if (isOutdoors(villager)) {
+                Mood.feel(villager, Mood.AFRAID, FRIGHT_TICKS);
+            }
             // Being indoors is safe, and so is anybody who is on the way there.
             if (!crowds.isWalking(villager) && !threat.updraft.holds(villager) && !errands.isHiding(villager) && isOutdoors(villager)) {
                 errands.cancel(villager);

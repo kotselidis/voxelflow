@@ -3,6 +3,7 @@ package io.github.kotselidis.voxelflow.mod.client;
 import io.github.kotselidis.voxelflow.GpuRuntime;
 import io.github.kotselidis.voxelflow.mod.Speech;
 import io.github.kotselidis.voxelflow.mod.Settings;
+import io.github.kotselidis.voxelflow.voice.LipMotion;
 import io.github.kotselidis.voxelflow.voice.ModelVoice;
 import io.github.kotselidis.voxelflow.voice.Speaker;
 import io.github.kotselidis.voxelflow.voice.SpeechSynthesiser;
@@ -46,14 +47,17 @@ public final class VillagerVoices implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        if (MODEL == null && !GpuRuntime.isAvailable()) {
-            return;
-        }
+        failed = MODEL == null && !GpuRuntime.isAvailable();
         ExecutorService executor = Executors.newSingleThreadExecutor(
                 Thread.ofPlatform().name("voxelflow-voice").daemon().factory());
         ClientPlayNetworking.registerGlobalReceiver(Speech.TYPE, (speech, context) -> {
             Minecraft mc = context.client();
-            if (failed || mc.level == null || !(mc.level.getEntity(speech.speaker()) instanceof LivingEntity speaker)) {
+            if (mc.level == null || !(mc.level.getEntity(speech.speaker()) instanceof LivingEntity speaker)) {
+                return;
+            }
+            if (failed) {
+                // Nobody hears it, but the lips move all the same.
+                Lips.speak(speaker, LipMotion.of(speech.text()));
                 return;
             }
             Speaker voice = Speaker.of(speaker.getUUID(), speaker.isBaby());
@@ -68,11 +72,17 @@ public final class VillagerVoices implements ClientModInitializer {
         short[] samples = synthesise(text, voice);
         double millis = (System.nanoTime() - start) / 1e6;
         if (samples == null || samples.length == 0) {
+            mc.execute(() -> Lips.speak(speaker, LipMotion.of(text)));
             return;
         }
+        LipMotion lips = LipMotion.of(samples, Voice.RATE);
         mc.execute(() -> {
             playing.removeIf(sound -> !mc.getSoundManager().isActive(sound));
-            if (speaker.isRemoved() || playing.size() >= MOST_AT_ONCE) {
+            if (speaker.isRemoved()) {
+                return;
+            }
+            Lips.speak(speaker, lips);
+            if (playing.size() >= MOST_AT_ONCE) {
                 return;
             }
             VoiceSound sound = new VoiceSound(speaker, samples);

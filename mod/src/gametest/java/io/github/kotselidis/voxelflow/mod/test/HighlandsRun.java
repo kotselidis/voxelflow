@@ -3,9 +3,12 @@ package io.github.kotselidis.voxelflow.mod.test;
 import io.github.kotselidis.voxelflow.Steering;
 import io.github.kotselidis.voxelflow.mod.Escape;
 import io.github.kotselidis.voxelflow.mod.Foresight;
+import io.github.kotselidis.voxelflow.mod.Mood;
+import io.github.kotselidis.voxelflow.mod.Speech;
 import io.github.kotselidis.voxelflow.mod.VoxelFlowMod;
 import io.github.kotselidis.voxelflow.mod.Whirlwind;
 import io.github.kotselidis.voxelflow.mod.client.Looks;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
@@ -18,7 +21,13 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.entity.npc.villager.VillagerType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -30,6 +39,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** A village on a hillside, a crowd that comes over the hills along a visible flow field, and a TornadoVM. */
@@ -67,6 +77,18 @@ public class HighlandsRun extends FilmScene {
         }
         if (PARTS.stream().anyMatch(Set.of("village", "flow", "tornado", "escape")::contains)) {
             film();
+        }
+        if (PARTS.contains("faces")) {
+            faces();
+        }
+        if (PARTS.contains("panic")) {
+            panic();
+        }
+        if (PARTS.contains("clothes")) {
+            clothes();
+        }
+        if (PARTS.contains("packed")) {
+            packed();
         }
         if (PARTS.contains("speeds")) {
             speeds();
@@ -156,6 +178,164 @@ public class HighlandsRun extends FilmScene {
             guests.forEach(Villager::discard);
             return null;
         });
+    }
+
+    /** One villager for every feeling, then a talk, and then a run. */
+    private void faces() {
+        move(centre.x, centre.y, centre.z + 30, 180, 0);
+        command("time set 6000");
+        List<Villager> row = onServer(server -> {
+            List<Villager> all = new ArrayList<>();
+            Mood[] moods = Mood.values();
+            villagers(server).forEach(Villager::discard);
+            for (int i = 0; i < moods.length; i++) {
+                Villager v = new Villager(EntityTypes.VILLAGER, server.overworld());
+                v.snapTo(centre.x + (i - 3) * 1.1, centre.y, centre.z + 4, 0, 0);
+                v.setYBodyRot(0);
+                v.setYHeadRot(0);
+                v.setNoAi(true);
+                server.overworld().addFreshEntity(v);
+                Mood.feel(v, moods[i], 20 * 600);
+                all.add(v);
+            }
+            return all;
+        });
+        View close = view(0, 1.7, 9.2, 0, 1.35, 4);
+        cut(close, close, 1);
+        sleep(3);
+        screenshot("moods");
+        View left = view(-2.2, 1.65, 6.4, -2.2, 1.5, 4);
+        cut(left, left, 1);
+        sleep(1.5);
+        screenshot("moods-left");
+        View right = view(2.2, 1.65, 6.4, 2.2, 1.5, 4);
+        cut(right, right, 1);
+        sleep(1.5);
+        screenshot("moods-right");
+        onServer(server -> {
+            for (Villager v : row) {
+                ServerPlayNetworking.send(player(server), new Speech(v.getId(), "Have you heard about the storm? Everybody has to go home now, before it is too late!"));
+            }
+            return null;
+        });
+        cut(close, close, 1);
+        for (int i = 0; i < 3; i++) {
+            sleep(1.1);
+            screenshot("talk-" + i);
+        }
+        onServer(server -> {
+            for (int i = 0; i < row.size(); i++) {
+                Villager v = row.get(i);
+                v.setNoAi(false);
+                v.snapTo(centre.x - 6 - i * 1.3, centre.y, centre.z + 3 + i % 3 * 1.2, -90, 0);
+                Mood.feel(v, Mood.AFRAID, 400);
+            }
+            return VoxelFlowMod.crowds().gather(server.overworld(), BlockPos.containing(centre.x + 12, centre.y, centre.z + 4), 64, row);
+        });
+        View side = view(-1, 1.8, 10.5, -1, 1, 4);
+        cut(side, side, 1);
+        for (int i = 0; i < 4; i++) {
+            sleep(0.6);
+            screenshot("run-" + i);
+        }
+    }
+
+    /** A TornadoVM comes up behind a crowd on the square, which runs towards the camera. */
+    private void panic() {
+        command("time set 6000");
+        List<Villager> crowd = onServer(server -> {
+            List<Villager> all = new ArrayList<>();
+            villagers(server).forEach(Villager::discard);
+            for (int i = 0; i < 40; i++) {
+                Villager v = new Villager(EntityTypes.VILLAGER, server.overworld());
+                v.snapTo(centre.x + (i % 10 - 4.5) * 1.2, centre.y, centre.z - 4 + i / 10 * 1.5, 0, 0);
+                server.overworld().addFreshEntity(v);
+                all.add(v);
+            }
+            return all;
+        });
+        View south = view(0, 2.6, 15, 0, 1.6, 0);
+        cut(south, south, 1);
+        sleep(1);
+        onServer(server -> {
+long now = server.overworld().getGameTime();
+            // It is over the square ten seconds from now.
+            Vec3 then = new Whirlwind(0, 0, now, 20 * 60, 7).place(now + 200);
+            VoxelFlowMod.escape().start(server.overworld(), new Whirlwind(centre.x - then.x, centre.z - 6 - then.z, now, 20 * 60, 7));
+            return null;
+        });
+        for (int i = 0; i < 40 && onServer(server -> crowd.stream().noneMatch(v -> Mood.of(v) == Mood.AFRAID)); i++) {
+            sleep(0.25);
+        }
+        for (int i = 0; i < 6; i++) {
+            sleep(0.4);
+            screenshot("panic-" + i);
+        }
+        command("voxelflow stop");
+        sleep(3);
+        LOGGER.info("Feelings after it is gone: {}", this.<String>onServer(server -> crowd.stream().filter(Villager::isAlive)
+                .collect(Collectors.groupingBy(Mood::of, Collectors.counting())).toString()));
+        onServer(server -> {
+            crowd.forEach(Villager::discard);
+            return null;
+        });
+    }
+
+    /** All kinds of clothes, something to hold, and a child. */
+    private void clothes() {
+        move(centre.x, centre.y, centre.z + 30, 180, 0);
+        command("time set 6000");
+        onServer(server -> {
+            villagers(server).forEach(Villager::discard);
+            var professions = server.registryAccess().lookupOrThrow(Registries.VILLAGER_PROFESSION);
+            var types = server.registryAccess().lookupOrThrow(Registries.VILLAGER_TYPE);
+            var worn = List.of(VillagerProfession.WEAPONSMITH, VillagerProfession.LIBRARIAN, VillagerProfession.FARMER, VillagerProfession.CARTOGRAPHER,
+                    VillagerProfession.CLERIC, VillagerProfession.ARMORER, VillagerProfession.SHEPHERD, VillagerProfession.NONE);
+            var from = List.of(VillagerType.PLAINS, VillagerType.TAIGA, VillagerType.DESERT, VillagerType.SNOW, VillagerType.SWAMP,
+                    VillagerType.JUNGLE, VillagerType.SAVANNA, VillagerType.PLAINS);
+            for (int i = 0; i < worn.size(); i++) {
+                Villager v = new Villager(EntityTypes.VILLAGER, server.overworld());
+                v.snapTo(centre.x + (i - 3.5) * 1.1, centre.y, centre.z + 4, 0, 0);
+                v.setYBodyRot(0);
+                v.setYHeadRot(0);
+                v.setNoAi(true);
+                v.setVillagerData(v.getVillagerData().withProfession(professions.getOrThrow(worn.get(i))).withType(types.getOrThrow(from.get(i))).withLevel(1 + i % 5));
+                if (i == 2) {
+                    v.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WHEAT));
+                }
+                if (i == 7) {
+                    v.setBaby(true);
+                }
+                server.overworld().addFreshEntity(v);
+                Mood.feel(v, Mood.values()[i % 7], 20 * 600);
+            }
+            return null;
+        });
+        for (int side = -1; side <= 1; side += 2) {
+            View near = view(side * 2.2, 1.7, 7.2, side * 2.2, 1.35, 4);
+            cut(near, near, 1);
+            sleep(1.5);
+            screenshot("clothes" + side);
+        }
+    }
+
+    /** How fast it all is with hundreds of villagers right in front of the camera. */
+    private void packed() {
+        onServer(server -> {
+            for (int i = 0; i < CROWD; i++) {
+                Villager v = new Villager(EntityTypes.VILLAGER, server.overworld());
+                v.snapTo(centre.x + (i % 40 - 19.5) * 0.8, centre.y, centre.z + 8 - i / 40 * 0.8, 0, 0);
+                v.setNoAi(true);
+                server.overworld().addFreshEntity(v);
+                Mood.feel(v, Mood.values()[i % Mood.values().length], 20 * 600);
+            }
+            return null;
+        });
+        View over = view(0, 7, 16, 0, 0, 0);
+        cut(over, over, 1);
+        sleep(3);
+        screenshot("packed");
+        measure("1,200 villagers in front of the camera", 8);
     }
 
     private static int everybody(MinecraftServer server) {

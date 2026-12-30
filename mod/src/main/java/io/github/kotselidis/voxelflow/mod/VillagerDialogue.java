@@ -74,6 +74,7 @@ public final class VillagerDialogue {
             return null;
         }
         VoxelFlowMod.errands().listen(villager, speaker);
+        Mood.feel(villager, Mood.HAPPY, 200);
         VoxelFlowMod.bubbles().think(villager);
         reply.whenComplete((text, error) -> {
             if (error != null) {

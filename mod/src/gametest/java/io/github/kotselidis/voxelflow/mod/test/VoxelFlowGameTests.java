@@ -14,6 +14,7 @@ import io.github.kotselidis.voxelflow.mod.Names;
 import io.github.kotselidis.voxelflow.mod.Rumours;
 import io.github.kotselidis.voxelflow.mod.Trust;
 import io.github.kotselidis.voxelflow.mod.VillagerDialogue;
+import io.github.kotselidis.voxelflow.mod.Mood;
 import io.github.kotselidis.voxelflow.mod.VoxelFlowMod;
 import io.github.kotselidis.voxelflow.mod.Whirlwind;
 import io.github.kotselidis.voxelflow.trust.Warning;
@@ -137,6 +138,25 @@ public class VoxelFlowGameTests {
                 seen.set(1);
             }
             helper.assertTrue(seen.get() == 1 && bubble(villager).isEmpty(), "bubble should show the reply, then go");
+        });
+    }
+
+    @GameTest(maxTicks = 300)
+    public void feelingsPassAndFrightTurnsIntoRelief(GameTestHelper helper) {
+        floor(helper);
+        Villager villager = helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 2, 1, 2);
+        helper.assertTrue(Mood.of(villager) == Mood.CALM, "should start calm");
+        Mood.feel(villager, Mood.HAPPY, 20);
+        helper.assertTrue(Mood.of(villager) == Mood.HAPPY, "should be happy");
+        Mood.feel(villager, Mood.AFRAID, 20);
+        Mood.feel(villager, Mood.HAPPY, 200);
+        helper.assertTrue(Mood.of(villager) == Mood.AFRAID, "a friendly word does not take the fright away");
+        AtomicInteger relieved = new AtomicInteger();
+        helper.succeedWhen(() -> {
+            if (Mood.of(villager) == Mood.RELIEVED) {
+                relieved.set(1);
+            }
+            helper.assertTrue(relieved.get() == 1 && Mood.of(villager) == Mood.CALM, "should be relieved, then calm");
         });
     }
 

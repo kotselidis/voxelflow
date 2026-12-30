@@ -174,10 +174,15 @@ final class Errands {
             }
             case HOME -> goHome(villager, false)
                     ? new Outcome("You agree and are now walking home.", "Home it is, then.")
-                    : new Outcome("You cannot go home, because you have no home.", "I have no home to go to.");
+                    : sad(villager, "You cannot go home, because you have no home.", "I have no home to go to.");
             case GATHER -> gather(villager, speaker);
             case SHELTER -> shelter(villager, speaker, message, voice);
         };
+    }
+
+    private static Outcome sad(Villager villager, String situation, String line) {
+        Mood.feel(villager, Mood.SAD, 160);
+        return new Outcome(situation, line);
     }
 
     private Outcome gather(Villager villager, LivingEntity speaker) {
@@ -198,6 +203,7 @@ final class Errands {
                 // The crowd's map only covers open ground.
                 start(v, new Errand(null, meeting, 6, WALK, v.tickCount + WALK_TICKS, false));
             }
+            Mood.feel(v, Mood.HAPPY, 200);
             return pick(v, COMING);
         }, () -> crowd.setOpen(false));
         return new Outcome("You agree and have just called the whole village to come here.", "Everyone, over here!");
@@ -224,12 +230,14 @@ final class Errands {
             }
             if (believes) {
                 alarm.believers.add(v);
+                Mood.feel(v, Mood.AFRAID, 160);
                 boolean home = goHome(v, true);
                 return v == villager ? "" : speakers.speak(v, new Outcome(warning
                         + (home ? "You believe it and are running home." : "You believe it, but you have no home to hide in."),
                         "Shout one short sentence, in character, to make your neighbours run home too.", pick(v, home ? RUNNING : LOST)));
             }
             alarm.doubters.add(v);
+            Mood.feel(v, Mood.DOUBTFUL, 160);
             return v == villager ? "" : speakers.speak(v, new Outcome(warning
                     + "You do not believe it, because the traveller lied about danger before. You stay outside.",
                     "Mock the traveller in one short sentence, in character, for trying the same trick twice.", pick(v, DOUBTING)));
@@ -300,6 +308,7 @@ final class Errands {
         remember(alarm, true);
         Speakers speakers = new Speakers(alarm.voice);
         reveal(alarm.told, alarm.doubters, v -> {
+            Mood.feel(v, Mood.AFRAID, 160);
             boolean home = goHome(v, true);
             return speakers.speak(v, new Outcome("The traveller warned you: \"" + alarm.message
                     + "\" You did not believe it. Now the danger is really here, and you are running home.",
@@ -327,6 +336,7 @@ final class Errands {
                     bubbles.say(v, line);
                 }
             });
+            Mood.feel(v, Mood.DOUBTFUL, COMPLAIN_TICKS);
             start(v, new Errand(alarm.speaker, null, 3 + v.getRandom().nextInt(5), WALK,
                     v.tickCount + COMPLAIN_TICKS, false, complain));
             return "";

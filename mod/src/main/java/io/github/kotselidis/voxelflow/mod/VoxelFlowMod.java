@@ -96,6 +96,7 @@ public final class VoxelFlowMod implements ModInitializer {
         Names.register();
         Trust.register();
         Speech.register();
+        Mood.register();
         FlowView.register();
         Whirlwind.register();
         Flying.register();
@@ -122,6 +123,7 @@ public final class VoxelFlowMod implements ModInitializer {
             crowds.close();
             bubbles.close();
             markers.close();
+            Mood.clear();
             trust.close();
             if (dialogue != null) {
                 dialogue.close();
@@ -140,6 +142,7 @@ public final class VoxelFlowMod implements ModInitializer {
             errands.tick(level);
             rumours.tick(level);
             bubbles.tick(level);
+            Mood.tick(level);
             markers.tick(level);
             flow.tick(level);
         });

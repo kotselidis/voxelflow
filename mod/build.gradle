@@ -20,6 +20,7 @@ loom {
             if (project.hasProperty('model')) vmArg "-Dvoxelflow.model=${project.property('model')}"
             if (project.hasProperty('voice')) vmArg "-Dvoxelflow.voice=${project.property('voice')}"
             if (project.hasProperty('graphics')) vmArg "-Dvoxelflow.graphics=${project.property('graphics')}"
+            if (project.hasProperty('villagers')) vmArg "-Dvoxelflow.villagers=${project.property('villagers')}"
             if (project.hasProperty('hearing')) vmArg "-Dvoxelflow.hearing=${project.property('hearing')}"
             // Fabric hides everything outside the game and its mods unless told otherwise.
             if (rootProject.tornadoJars) vmArg "-Dfabric.systemLibraries=${rootProject.tornadoJars.join(File.pathSeparator)}"

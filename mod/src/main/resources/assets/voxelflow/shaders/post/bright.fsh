@@ -11,6 +11,6 @@ void main() {
     vec3 color = texture(InSampler, texCoord).rgb;
     float most = max(color.r, max(color.g, color.b));
     float least = min(color.r, min(color.g, color.b));
-    float glow = smoothstep(0.78, 1.0, most) * (0.12 + 0.88 * (most - least));
+    float glow = smoothstep(0.78, 1.0, most) * (0.10 + 0.90 * smoothstep(0.35, 0.80, most - least));
     fragColor = vec4(color * glow, 1.0);
 }

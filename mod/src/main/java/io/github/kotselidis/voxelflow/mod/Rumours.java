@@ -136,6 +136,9 @@ public final class Rumours {
         bubbles.say(r.teller, r.story);
         VillagerDialogue.say(r.teller, "<" + Names.of(r.teller) + "> " + r.story);
         r.heardAt = now + SpeechBubbles.readingTicks(r.story) * 2L / 3;
+        if (r.listener instanceof Villager v) {
+            Mood.feel(v, Mood.SURPRISED, 100);
+        }
         onTelling.accept(new Telling(r.teller, r.listener, r.step, r.story));
         return true;
     }

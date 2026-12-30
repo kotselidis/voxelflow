@@ -21,6 +21,8 @@ public final class Settings {
             look=
             # Set to tornadovm to have a Java kernel paint the TornadoVM, instead of a shader. Needs TornadoVM.
             graphics=
+            # Set to plain to draw villagers as the game does, without faces that move.
+            villagers=
             """;
 
     private Settings() {
