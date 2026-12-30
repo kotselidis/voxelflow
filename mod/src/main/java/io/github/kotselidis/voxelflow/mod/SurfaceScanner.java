@@ -13,24 +13,27 @@ final class SurfaceScanner {
     /** {@code originX} and {@code originZ} must be chunk-aligned. Unloaded chunks and water are blocked. */
     static Terrain scan(ServerLevel level, int originX, int originZ, int size) {
         Terrain terrain = new Terrain(size, size);
+        for (int row = 0; row < size / 16; row++) {
+            scanRow(level, originX, originZ, terrain, row);
+        }
+        return terrain;
+    }
+
+    /** Reads one row of chunks again. */
+    static void scanRow(ServerLevel level, int originX, int originZ, Terrain terrain, int row) {
         int minY = level.getMinY();
-        for (int cz = 0; cz < size / 16; cz++) {
-            for (int cx = 0; cx < size / 16; cx++) {
-                LevelChunk chunk = level.getChunkSource().getChunkNow((originX >> 4) + cx, (originZ >> 4) + cz);
-                if (chunk == null) {
-                    continue;
-                }
-                for (int z = 0; z < 16; z++) {
-                    for (int x = 0; x < 16; x++) {
-                        int top = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-                        int solid = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z);
-                        if (top >= minY && solid >= top) {
-                            terrain.setWalkable(cx * 16 + x, cz * 16 + z, top + 1 - minY, 1);
-                        }
+        for (int cx = 0; cx < terrain.width() / 16; cx++) {
+            LevelChunk chunk = level.getChunkSource().getChunkNow((originX >> 4) + cx, (originZ >> 4) + row);
+            for (int z = 0; z < 16; z++) {
+                for (int x = 0; x < 16; x++) {
+                    int top = chunk == null ? minY - 1 : chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+                    if (top >= minY && chunk.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z) >= top) {
+                        terrain.setWalkable(cx * 16 + x, row * 16 + z, top + 1 - minY, 1);
+                    } else {
+                        terrain.setBlocked(cx * 16 + x, row * 16 + z);
                     }
                 }
             }
         }
-        return terrain;
     }
 }

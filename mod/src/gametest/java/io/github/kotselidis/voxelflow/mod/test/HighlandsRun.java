@@ -1,6 +1,8 @@
 package io.github.kotselidis.voxelflow.mod.test;
 
+import io.github.kotselidis.voxelflow.mod.Foresight;
 import io.github.kotselidis.voxelflow.mod.VoxelFlowMod;
+import io.github.kotselidis.voxelflow.mod.Whirlwind;
 import io.github.kotselidis.voxelflow.mod.client.Looks;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.core.BlockPos;
@@ -11,10 +13,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -26,7 +30,7 @@ public class HighlandsRun extends FilmScene {
     private static final int CROWD = 1200;
     private static final int MAP = 512;
     /** What to play, for a shorter run. "simple" turns improved transparency off. */
-    private static final List<String> PARTS = List.of(System.getProperty("voxelflow.parts", "village,walk,flow,tornado,speeds").split(","));
+    private static final List<String> PARTS = List.of(System.getProperty("voxelflow.parts", "village,walk,flow,tornado,escape,speeds").split(","));
 
     public HighlandsRun() {
         super("highlands");
@@ -49,7 +53,7 @@ public class HighlandsRun extends FilmScene {
         if (PARTS.contains("walk")) {
             walk();
         }
-        if (PARTS.stream().anyMatch(Set.of("village", "flow", "tornado")::contains)) {
+        if (PARTS.stream().anyMatch(Set.of("village", "flow", "tornado", "escape")::contains)) {
             film();
         }
         if (PARTS.contains("speeds")) {
@@ -70,6 +74,9 @@ public class HighlandsRun extends FilmScene {
             }
             if (PARTS.contains("tornado")) {
                 tornado();
+            }
+            if (PARTS.contains("escape")) {
+                escape();
             }
         }
     }
@@ -172,6 +179,65 @@ public class HighlandsRun extends FilmScene {
         sleep(5);
         screenshot("tornado-wide");
         sleep(1);
+    }
+
+    /** Everybody runs from a TornadoVM, along ways that bend round it. */
+    private void escape() {
+        command("voxelflow stop");
+        command("time set 6000");
+        List<Villager> guests = onServer(server -> spawnCrowd(server.overworld(), CROWD));
+        command("voxelflow flow show");
+        command("weather thunder");
+        Whirlwind whirlwind = onServer(server -> {
+            Whirlwind w = new Whirlwind(centre.x, centre.z, server.overworld().getGameTime(), 20 * 60, 7);
+            VoxelFlowMod.escape().start(server.overworld(), w);
+            return w;
+        });
+        View high = view(-24, 34, 10, -14, 0, -34);
+        cut(high, high, 1);
+        sleep(6);
+        recorder.resume();
+        cut(high, view(4, 32, 10, 12, 0, -36), 12);
+        watch(whirlwind, 7);
+        screenshot("escape");
+        watch(whirlwind, 5);
+        cut(view(4, 7, -8, 22, 7, -44), view(12, 6, -6, 44, 9, -34), 9);
+        watch(whirlwind, 4);
+        screenshot("escape-near");
+        watch(whirlwind, 4);
+        mc.execute(() -> mc.gui.hud.toggle());
+        command("voxelflow solver switch");
+        cut(view(0, 32, 14, 36, 0, -16), view(2, 32, 18, 38, 0, 2), 12);
+        watch(whirlwind, 6);
+        screenshot("escape-switched");
+        watch(whirlwind, 4);
+        command("voxelflow solver auto");
+        mc.execute(() -> mc.gui.hud.toggle());
+        recorder.hold();
+        command("voxelflow flow hide");
+        command("voxelflow stop");
+        onServer(server -> {
+            guests.forEach(Villager::discard);
+            return null;
+        });
+    }
+
+    private void watch(Whirlwind whirlwind, int seconds) {
+        for (int s = 0; s < seconds; s++) {
+            sleep(1);
+            LOGGER.info(onServer(server -> {
+                ServerLevel level = server.overworld();
+                Vec3 at = whirlwind.place(level.getGameTime());
+                double[] away = level.getEntitiesOfClass(Villager.class, new AABB(BlockPos.containing(centre)).inflate(200),
+                        v -> level.canSeeSky(v.blockPosition())).stream()
+                        .mapToDouble(v -> Math.hypot(v.getX() - at.x, v.getZ() - at.z)).sorted().toArray();
+                Foresight f = VoxelFlowMod.escape().foresight(level);
+                return String.format("Escape: miss learned %.1f rule %.1f; strength %.2f, closest %.1f, within 12 blocks %d, within 34 %d, of %d outside; walking %d; tick %.1f ms; %s",
+                        f == null ? 0 : f.learnedMiss(), f == null ? 0 : f.simpleMiss(), whirlwind.strength(level.getGameTime()), away.length == 0 ? -1 : away[0],
+                        Arrays.stream(away).filter(d -> d < 12).count(), Arrays.stream(away).filter(d -> d < 34).count(), away.length,
+                        VoxelFlowMod.crowds().walking(level), server.getAverageTickTimeNanos() / 1e6, VoxelFlowMod.crowds().solvers().times());
+            }));
+        }
     }
 
     /** Tries the places around, those with the most suitable hills first. */

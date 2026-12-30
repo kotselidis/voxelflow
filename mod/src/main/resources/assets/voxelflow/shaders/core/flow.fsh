@@ -14,6 +14,7 @@ layout(location = 0) out vec4 fragColor;
 
 const vec3 GOLD = vec3(1.0, 0.72, 0.25);
 const vec3 CYAN = vec3(0.10, 0.85, 1.0);
+const vec3 RED = vec3(1.0, 0.16, 0.08);
 const vec3 VIOLET = vec3(0.55, 0.25, 1.0);
 
 void main() {
@@ -34,6 +35,7 @@ void main() {
 
     vec3 color = mix(GOLD, CYAN, smoothstep(2.0, 22.0, reach.x));
     color = mix(color, VIOLET, smoothstep(26.0, 80.0, reach.x));
+    color = mix(color, RED, smoothstep(0.0, 0.6, vertexColor.r));
     color = mix(color, vec3(1.0), clamp(front + wave * 0.25, 0.0, 1.0));
 
     float strength = 0.10 + 0.34 * wave + arrow * (0.30 + 0.55 * wave) + 0.9 * front;

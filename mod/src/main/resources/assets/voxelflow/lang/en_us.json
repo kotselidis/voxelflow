@@ -4,5 +4,6 @@
   "biome.voxelflow.high_meadow": "High Meadow",
   "generator.voxelflow.highlands": "VoxelFlow Highlands",
   "key.voxelflow.look": "Cinematic Look",
+  "key.voxelflow.solver": "Solve on GPU or CPU",
   "key.voxelflow.speak": "Speak to a Villager"
 }

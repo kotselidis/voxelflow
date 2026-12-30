@@ -15,6 +15,7 @@ import io.github.kotselidis.voxelflow.mod.Rumours;
 import io.github.kotselidis.voxelflow.mod.Trust;
 import io.github.kotselidis.voxelflow.mod.VillagerDialogue;
 import io.github.kotselidis.voxelflow.mod.VoxelFlowMod;
+import io.github.kotselidis.voxelflow.mod.Whirlwind;
 import io.github.kotselidis.voxelflow.trust.Warning;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -22,7 +23,11 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Display;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.Blocks;
@@ -213,6 +218,54 @@ public class VoxelFlowGameTests {
             for (Villager v : village) {
                 helper.assertTrue(v.distanceToSqr(caller) < 9, "not everyone is here");
             }
+        });
+    }
+
+    /** Run on its own with -Ptests=voxelflow-gametest:*whirlwind*, as every villager around runs from it. */
+    @GameTest(maxTicks = 900, skyAccess = true)
+    public void villagersRunFromAWhirlwind(GameTestHelper helper) {
+        if (System.getProperty("fabric-api.gametest.filter") == null) {
+            helper.succeed();
+            return;
+        }
+        ServerLevel level = helper.getLevel();
+        BlockPos middle = helper.absolutePos(new BlockPos(4, 0, 4));
+        int half = 80;
+        ChunkPos.rangeClosed(ChunkPos.containing(middle.offset(-half, 0, -half)), ChunkPos.containing(middle.offset(half, 0, half)))
+                .forEach(c -> level.setChunkForced(c.x(), c.z(), true));
+        for (int z = -half; z <= half; z++) {
+            for (int x = -half; x <= half; x++) {
+                level.setBlock(middle.offset(x, 0, z), Blocks.STONE.defaultBlockState(), 2);
+            }
+        }
+        long start = level.getGameTime();
+        Whirlwind whirlwind = new Whirlwind(middle.getX() + 0.5, middle.getZ() + 0.5, start, 800, 7);
+        List<Villager> villagers = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            // Right on its way.
+            Vec3 at = whirlwind.place(start + 150 + 10 * i);
+            Villager v = EntityTypes.VILLAGER.create(level, EntitySpawnReason.COMMAND);
+            v.snapTo(at.x, middle.getY() + 1, at.z, 0, 0);
+            level.addFreshEntity(v);
+            villagers.add(v);
+        }
+        VoxelFlowMod.escape().start(level, whirlwind);
+        AtomicReference<Double> closest = new AtomicReference<>(Double.MAX_VALUE);
+        helper.onEachTick(() -> {
+            pause();
+            long now = level.getGameTime();
+            if (whirlwind.strength(now) > 0.9) {
+                Vec3 at = whirlwind.place(now);
+                villagers.forEach(v -> closest.set(Math.min(closest.get(), Math.hypot(v.getX() - at.x, v.getZ() - at.z))));
+            }
+        });
+        helper.runAfterDelay(640, () -> {
+            LoggerFactory.getLogger("voxelflow-gametest").info("The whirlwind came as close as {} blocks", closest.get());
+            VoxelFlowMod.escape().start(level, new Whirlwind(0, 0, start, 1, 0));
+            villagers.forEach(Villager::discard);
+            level.getForceLoadedChunks().forEach(c -> level.setChunkForced(ChunkPos.getX(c), ChunkPos.getZ(c), false));
+            helper.assertTrue(closest.get() > 12, "a villager was only " + closest.get() + " blocks away");
+            helper.succeed();
         });
     }
 

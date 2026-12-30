@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /** Mobs walking to a shared destination. All methods run on the server thread. */
 public final class Crowd {
@@ -26,7 +25,6 @@ public final class Crowd {
     private static final double PUSH = 1.4;
     /** A mob that others keep from its place stops looking for it after this long. */
     private static final int SETTLE_TICKS = 60;
-    private static final int REFRESH_TICKS = 60;
 
     /** Where a mob comes to rest, so that a crowd fills its space instead of piling up at the edge. */
     private static final class Place {
@@ -43,12 +41,18 @@ public final class Crowd {
     record Map2D(Terrain terrain, FlowField field) {
     }
 
+    /** Decides when to solve again. */
+    interface Planner {
+        /** Called every tick while nothing is being solved. Returns null to keep the field there is. */
+        CompletableFuture<Map2D> next(int age);
+    }
+
     private final ServerLevel level;
     private final BlockPos goal;
     private final int originX;
     private final int originZ;
-    private final Supplier<CompletableFuture<Map2D>> solver;
-    private final boolean refreshing;
+    private final Planner planner;
+    private final double speed;
     private final Map<Mob, Place> mobs = new LinkedHashMap<>();
     private Consumer<Mob> onArrival = mob -> { };
 
@@ -57,19 +61,23 @@ public final class Crowd {
     private int age;
     private int joined;
     private boolean open;
+    /** How many places the crowd is spread over. */
+    private int goals = 1;
 
-    /**
-     * @param solver     reads the terrain and starts solving; null when the goal is no longer walkable
-     * @param refreshing whether to look at the terrain again now and then
-     */
-    Crowd(ServerLevel level, BlockPos goal, int originX, int originZ, List<? extends Mob> mobs, boolean refreshing,
-          CompletableFuture<Map2D> first, Supplier<CompletableFuture<Map2D>> solver) {
+    Crowd(ServerLevel level, BlockPos goal, int originX, int originZ, List<? extends Mob> mobs,
+          CompletableFuture<Map2D> first, Planner planner) {
+        this(level, goal, originX, originZ, mobs, VILLAGER_SPEED, first, planner);
+    }
+
+    /** @param speed how fast villagers walk */
+    Crowd(ServerLevel level, BlockPos goal, int originX, int originZ, List<? extends Mob> mobs, double speed,
+          CompletableFuture<Map2D> first, Planner planner) {
         this.level = level;
         this.goal = goal;
         this.originX = originX;
         this.originZ = originZ;
-        this.solver = solver;
-        this.refreshing = refreshing;
+        this.planner = planner;
+        this.speed = speed;
         this.pending = first;
         mobs.forEach(this::add);
     }
@@ -93,6 +101,14 @@ public final class Crowd {
     /** An open crowd waits for more mobs even when it is empty. */
     void setOpen(boolean open) {
         this.open = open;
+    }
+
+    void setGoals(int goals) {
+        this.goals = goals;
+    }
+
+    Iterable<Mob> mobs() {
+        return mobs.keySet();
     }
 
     boolean contains(Mob mob) {
@@ -137,12 +153,13 @@ public final class Crowd {
         if (map == null) {
             return true;
         }
-        if (refreshing && pending == null && ++age % REFRESH_TICKS == 0) {
-            pending = solver.get();
+        age++;
+        if (pending == null) {
+            pending = planner.next(age);
         }
         Map<Long, List<Mob>> neighbours = byColumn();
         // A bigger crowd needs a bigger space to stand in.
-        double radius = 0.9 * Math.sqrt(joined);
+        double radius = 0.9 * Math.sqrt((double) joined / goals);
         mobs.entrySet().removeIf(e -> !steer(e.getKey(), e.getValue(), neighbours, radius));
         return open || !mobs.isEmpty();
     }
@@ -184,7 +201,7 @@ public final class Crowd {
         mob.getNavigation().stop();
         // The height of the next step is what makes a mob jump up to it.
         int floor = level.getMinY() + map.terrain.height(stepX, stepZ);
-        mob.getMoveControl().setWantedPosition(toX, floor, toZ, mob instanceof Villager ? VILLAGER_SPEED : SPEED);
+        mob.getMoveControl().setWantedPosition(toX, floor, toZ, mob instanceof Villager ? speed : SPEED);
         // Not when the step lies across a corner, though, which is too far away for the game to jump by itself.
         if (mob.horizontalCollision && mob.onGround() && floor - mob.getY() > mob.maxUpStep()) {
             mob.getJumpControl().jump();

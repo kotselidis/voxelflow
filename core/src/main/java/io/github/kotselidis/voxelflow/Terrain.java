@@ -46,6 +46,24 @@ public final class Terrain {
         cells[index(x, z)] = 0;
     }
 
+    public Terrain copy() {
+        Terrain copy = new Terrain(width, depth);
+        System.arraycopy(cells, 0, copy.cells, 0, cells.length);
+        return copy;
+    }
+
+    /** Makes a walkable column cost at least this much to enter; blocked ones stay blocked. */
+    public void raiseCost(int x, int z, int cost) {
+        if (cost < 1 || cost > MAX_COST) {
+            throw new IllegalArgumentException("cost must be in 1.." + MAX_COST);
+        }
+        int i = index(x, z);
+        int now = cost(cells[i]);
+        if (now != 0 && now < cost) {
+            cells[i] = cells[i] & ~0xFF | cost;
+        }
+    }
+
     /** Marks a walkable column as a destination. */
     public void addGoal(int x, int z) {
         int i = index(x, z);
@@ -68,6 +86,11 @@ public final class Terrain {
     /** The floor height given to {@link #setWalkable}; 0 for blocked columns. */
     public int height(int x, int z) {
         return cells[index(x, z)] >> 8 & 0xFFFF;
+    }
+
+    /** What it costs to enter a column; 0 for blocked ones. */
+    public int cost(int x, int z) {
+        return cost(cells[index(x, z)]);
     }
 
     int index(int x, int z) {

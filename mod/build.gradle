@@ -55,6 +55,8 @@ dependencies {
     include project(':core')
     implementation project(':dialogue')
     include project(':dialogue')
+    implementation project(':forecast')
+    include project(':forecast')
     implementation project(':trust')
     include project(':trust')
     implementation project(':voice')

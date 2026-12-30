@@ -25,6 +25,19 @@ final class Shapes {
     /** A picture that hides what is behind it, drawn by the game's own shader for text in the world. */
     static final RenderType PICTURE = RenderType.create("voxelflow_picture", RenderSetup.builder(Shapes::picture)
             .withTexture("Sampler0", WhirlwindPicture.TEXTURE).useLightmap().createRenderSetup());
+    /** Small solid pieces in the light of the sky. */
+    static final RenderType DEBRIS = RenderType.create("voxelflow_debris", RenderSetup.nonOitBuilder(
+            RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+                    .withLocation(Identifier.fromNamespaceAndPath("voxelflow", "pipeline/debris"))
+                    .withVertexShader("core/rendertype_leash")
+                    .withFragmentShader("core/rendertype_leash")
+                    .withBindGroupLayout(BindGroupLayouts.SAMPLER2)
+                    .withCull(false)
+                    .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR_LIGHTMAP)
+                    .withPrimitiveTopology(PrimitiveTopology.QUADS)
+                    .withColorTargetState(ColorTargetState.DEFAULT)
+                    .withDepthStencilState(DepthStencilState.DEFAULT)
+                    .build()).useLightmap().createRenderSetup());
 
     private Shapes() {
     }

@@ -33,6 +33,8 @@ public final class WhirlwindRenderer implements ClientModInitializer {
     // Only touched by the render thread.
     /** Null when the shader does the work. */
     private WhirlwindPicture picture;
+    /** The same. */
+    private DebrisCloud debris;
     private Whirlwind whirlwind;
     private double ground = Double.NaN;
     private double lastGround;
@@ -42,6 +44,7 @@ public final class WhirlwindRenderer implements ClientModInitializer {
         if ("tornadovm".equalsIgnoreCase(Settings.get("graphics"))) {
             if (GpuRuntime.isAvailable()) {
                 picture = new WhirlwindPicture();
+                debris = new DebrisCloud();
             } else {
                 LOGGER.warn("graphics=tornadovm needs TornadoVM, so a shader draws the whirlwind");
             }
@@ -51,9 +54,15 @@ public final class WhirlwindRenderer implements ClientModInitializer {
             ground = Double.NaN;
             if (picture != null) {
                 picture.clear();
+                debris.follow(whirlwind);
             }
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((listener, mc) -> mc.execute(() -> whirlwind = null));
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, mc) -> mc.execute(() -> {
+            whirlwind = null;
+            if (debris != null) {
+                debris.follow(null);
+            }
+        }));
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         LevelRenderEvents.COLLECT_SUBMITS.register(this::submit);
     }
@@ -66,12 +75,18 @@ public final class WhirlwindRenderer implements ClientModInitializer {
         long time = mc.level.getGameTime();
         if (time > whirlwind.from() + whirlwind.ticks()) {
             whirlwind = null;
+            if (debris != null) {
+                debris.follow(null);
+            }
             return;
         }
         Vec3 at = whirlwind.place(time);
         double y = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Mth.floor(at.x), Mth.floor(at.z));
         lastGround = Double.isNaN(ground) ? y : ground;
         ground = Double.isNaN(ground) ? y : Mth.lerp(0.08, ground, y);
+        if (debris != null) {
+            debris.tick(mc.level);
+        }
     }
 
     private void submit(LevelSubmitContext context) {
@@ -80,6 +95,9 @@ public final class WhirlwindRenderer implements ClientModInitializer {
         }
         float partial = context.levelState().worldPartialTicks;
         double time = context.levelState().gameTime + partial;
+        if (debris != null) {
+            debris.submit(context, Mth.lerp(partial, lastGround, ground));
+        }
         float strength = (float) whirlwind.strength(time);
         if (strength <= 0) {
             return;

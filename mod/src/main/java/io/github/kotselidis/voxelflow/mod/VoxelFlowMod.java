@@ -9,6 +9,7 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.IntegerArgument;
@@ -39,6 +40,7 @@ public final class VoxelFlowMod implements ModInitializer {
     private static Rumours rumours;
     private static TrustMarkers markers;
     private static FlowView flow;
+    private static Escape escape;
 
     /** The running server's crowds. */
     public static CrowdManager crowds() {
@@ -47,6 +49,11 @@ public final class VoxelFlowMod implements ModInitializer {
 
     public static boolean isWalkingWithCrowd(Mob mob) {
         return crowds != null && crowds.isWalking(mob);
+    }
+
+    /** What the running server's villagers run from. */
+    public static Escape escape() {
+        return escape;
     }
 
     static SpeechBubbles bubbles() {
@@ -89,7 +96,9 @@ public final class VoxelFlowMod implements ModInitializer {
             rumours = new Rumours(errands, bubbles);
             markers = new TrustMarkers(trust);
             flow = new FlowView(crowds);
+            escape = new Escape(crowds, errands, bubbles);
         });
+        ServerPlayConnectionEvents.JOIN.register((listener, sender, server) -> escape.greet(listener.player));
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             crowds.close();
             bubbles.close();
@@ -99,8 +108,14 @@ public final class VoxelFlowMod implements ModInitializer {
                 dialogue.close();
             }
         });
-        ServerTickEvents.END_SERVER_TICK.register(server -> trust.tick());
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            trust.tick();
+            if (server.getTickCount() % 20 == 0) {
+                crowds.solvers().count();
+            }
+        });
         ServerTickEvents.END_LEVEL_TICK.register(level -> {
+            escape.tick(level);
             crowds.tick(level);
             errands.tick(level);
             rumours.tick(level);
@@ -128,6 +143,11 @@ public final class VoxelFlowMod implements ModInitializer {
                         .then(Commands.literal("flow")
                                 .then(Commands.literal("show").executes(c -> showFlow(c.getSource())))
                                 .then(Commands.literal("hide").executes(c -> hideFlow(c.getSource()))))
+                        .then(Commands.literal("solver")
+                                .then(Commands.literal("gpu").executes(c -> solver(c.getSource(), true)))
+                                .then(Commands.literal("cpu").executes(c -> solver(c.getSource(), false)))
+                                .then(Commands.literal("switch").executes(c -> solver(c.getSource(), !crowds.solvers().times().onGpu())))
+                                .then(Commands.literal("auto").executes(c -> bestSolver(c.getSource()))))
                         .then(Commands.literal("trust").executes(c -> trust(c.getSource()))
                                 .then(Commands.literal("show").executes(c -> show(c.getSource())))
                                 .then(Commands.literal("hide").executes(c -> hide(c.getSource()))))
@@ -228,7 +248,8 @@ public final class VoxelFlowMod implements ModInitializer {
     private static int tornado(CommandSourceStack source) {
         storm(source);
         ServerLevel level = source.getLevel();
-        new Whirlwind(source.getPosition().x, source.getPosition().z, level.getGameTime(), Whirlwind.TICKS).send(level);
+        escape.start(level, new Whirlwind(source.getPosition().x, source.getPosition().z, level.getGameTime(), Whirlwind.TICKS,
+                level.getRandom().nextLong()));
         source.sendSuccess(() -> Component.literal("A TornadoVM is coming"), true);
         return 1;
     }
@@ -248,6 +269,21 @@ public final class VoxelFlowMod implements ModInitializer {
         return 1;
     }
 
+    private static int solver(CommandSourceStack source, boolean onGpu) {
+        if (!crowds.solvers().use(onGpu)) {
+            source.sendFailure(Component.literal("The GPU needs TornadoVM, which is not there"));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Flow fields are now solved on the " + (onGpu ? "GPU" : "CPU")), true);
+        return 1;
+    }
+
+    private static int bestSolver(CommandSourceStack source) {
+        crowds.solvers().useBest();
+        source.sendSuccess(() -> Component.literal("Flow fields are now solved wherever it is faster for their size"), true);
+        return 1;
+    }
+
     private static int trust(CommandSourceStack source) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
         List<Villager> villagers = player.level().getEntitiesOfClass(Villager.class,
@@ -263,7 +299,7 @@ public final class VoxelFlowMod implements ModInitializer {
         crowds.stop(source.getLevel());
         errands.stop(source.getLevel());
         rumours.stop(source.getLevel());
-        new Whirlwind(0, 0, 0, 0).send(source.getLevel());
+        escape.stop(source.getLevel());
         source.sendSuccess(() -> Component.literal("Stopped"), true);
         return 1;
     }

@@ -18,10 +18,13 @@ Crowds and conversation for voxel worlds, in Java, running on the GPU through [T
 
 **Highlands.** A world type of rolling, blossoming hills. The demo village settles into the slope it is given: every house gets a terrace of its own, and stairs lead down to the square.
 
-**Light.** Shaders show the flow field as light that runs over the ground to where the crowd is going, whip up a TornadoVM made of blocks, and give the whole game a cinematic look with sun rays, valley mist and the shadows of clouds. They need no other mod. With `graphics=tornadovm`, TornadoVM itself paints the TornadoVM: a Java kernel follows the line of sight through every pixel, up to sixty times a second.
+**Light.** Shaders show the flow field as light that runs over the ground to where the crowd is going, whip up a TornadoVM made of blocks, and give the whole game a cinematic look with sun rays, valley mist and the shadows of clouds. They need no other mod. With `graphics=tornadovm`, TornadoVM itself paints the TornadoVM: a Java kernel follows the line of sight through every pixel, up to sixty times a second. Another one whirls up to 32,768 leaves, petals and bits of the ground around it, in the colours of the blocks below.
+
+**Escape.** Villagers who are outside run from a TornadoVM. As it moves, their flow field is solved again five times a second, so their ways bend around it and around where they expect it next. Nobody tells them where it is going: a recurrent network learns its ways while they watch, through [jitNN](https://github.com/beestream-ai/jitNN) on the GPU, and gets better with every TornadoVM.
 
 - `core`: the flow-field solvers. No Minecraft dependency.
 - `dialogue`: villager personas, memory and the language model. No Minecraft dependency.
+- `forecast`: the network that learns where a TornadoVM goes. No Minecraft dependency.
 - `trust`: the networks that learn whom to believe. No Minecraft dependency.
 - `voice`: speaking and listening.
 - `installer`: adds the mod to the Minecraft launcher.
@@ -58,6 +61,7 @@ Gradle picks Metal on macOS and OpenCL elsewhere. `-Pgpu=cuda`, `opencl` or `met
 ./gradlew :mod:runGametest
 ./gradlew :core:benchmark
 ./gradlew :core:movingTargets
+./gradlew :forecast:evaluateForecast
 ./gradlew :trust:evaluateTrust
 ./gradlew :voice:trySpeech -Pvoice=/path/to/voice/folder   # speaks a few lines to voice/build/speech
 ./gradlew :voice:tryHearing -Phearing=/path/to/parakeet.gguf   # listens for five seconds and prints what you said
@@ -67,7 +71,7 @@ Gradle picks Metal on macOS and OpenCL elsewhere. `-Pgpu=cuda`, `opencl` or `met
 ./gradlew :mod:jar gpuBundle && python3 film/edit.py  # adds titles, explanations, music and voices to that film, and makes a short cut; needs numpy and Pillow
 ./gradlew :mod:runDemo -Pscene=live -Pmodel=/path/to/model.gguf -Pvoice=/path/to/voice/folder -Phearing=/path/to/parakeet.gguf  # films while you play: /action starts, /cut stops
 python3 film/edit.py --live                           # adds the voices to your live take
-./gradlew :mod:runDemo -Pscene=highlands              # films a village in the hills, a visible flow field and a TornadoVM; -Pparts=flow,tornado plays only those
+./gradlew :mod:runDemo -Pscene=highlands              # films a village in the hills, a visible flow field and a TornadoVM; -Pparts=flow,escape plays only those
 ./gradlew :mod:runDemo -Pscene=crowd-load             # sends up to 6,000 mobs across a 1024×1024 map
 ./gradlew :dialogue:tryDialogue -Pmodel=/path/to/model.gguf
 ```
@@ -78,7 +82,8 @@ python3 film/edit.py --live                           # adds the voices to your 
 
 - Hold **V** and speak to the nearest villager within 6 blocks; your words appear while you talk. The key can be changed in the game's controls.
 - Press **K** to switch the cinematic look on or off. `look=cinematic` in `config/voxelflow.properties` starts with it on.
-- `graphics=tornadovm` in the same file has a Java kernel on TornadoVM paint the TornadoVM, instead of a shader. Without TornadoVM the shader does it anyway. In the demo scenes, `-Pgraphics=tornadovm` does the same.
+- Press **J** to switch between solving flow fields on the GPU and on the CPU. The fields are the same, only the time differs. This needs the permission to use `/voxelflow`
+- `graphics=tornadovm` in the same file has Java kernels on TornadoVM paint the TornadoVM, instead of a shader, and move the debris around it. Without TornadoVM the shader does it anyway, and there is no debris. In the demo scenes, `-Pgraphics=tornadovm` does the same.
 - `/talk <message>` speaks to the nearest villager within 6 blocks; the answer appears above its head as it is written, and in chat for everyone within 16 blocks
 - `/gossip <story>` tells the nearest villager a story, which six villagers in turn retell in their own way
 
@@ -102,10 +107,11 @@ With operator permissions:
 - `/voxelflow trust` tells you how many villagers within 64 blocks would believe you, about a storm and about monsters
 - `/voxelflow trust show` puts a cloud (storms) and a skull (monsters) above every villager, from red to green by how far it would believe you; `/voxelflow trust hide` removes them
 - `/voxelflow stop` lets them go
-- `/voxelflow flow show` lights up the way that the latest crowd takes, up to 80 blocks from its goal; `/voxelflow flow hide` turns the light off
+- `/voxelflow flow show` lights up the way that the latest crowd takes, up to 80 blocks from its goal; `/voxelflow flow hide` turns the light off. The light is red where there is danger. A corner of the screen shows how long a field takes to solve on the GPU and on the CPU, once each has been used, and how many are walking. While a TornadoVM is there, it also shows by how many blocks the network and a simple rule are usually off, three seconds ahead
+- `/voxelflow solver gpu` and `/voxelflow solver cpu` choose where flow fields are solved, `/voxelflow solver switch` changes from one to the other, and `/voxelflow solver auto` goes by the size of the map again
 - `/voxelflow demo` builds a village with 50 villagers around you, on flat ground or on a hillside. It levels the ground and fells the trees in its way, and refuses to start where it sees water or anything but natural ground and plants. It cannot tell a wall of earth or logs from nature, so keep it away from those
 - `/voxelflow demo storm` starts a thunderstorm
-- `/voxelflow demo tornado` starts one with a TornadoVM that circles the place where you stand for a minute and a half. It harms nobody
+- `/voxelflow demo tornado` starts one with a TornadoVM that wanders round the place where you stand for a minute and a half. It harms nobody, but villagers outside run from it, to the middle of its circle or out of it
 
 For hills, choose the world type VoxelFlow Highlands when you create a world.
 
@@ -116,6 +122,19 @@ The GPU is used for maps of 512×512 blocks (32 chunks) and larger.
 To set up another launcher by hand, run `./gradlew gpuBundle` and add the flags in `build/gpu/jvm-flags.txt` to the game's JVM arguments. The models are set in `config/voxelflow.properties`: `model=` for conversation, `voice=` for the folder with the speech model, and `hearing=` for speech recognition.
 
 GPU memory for TornadoVM is capped at 4 GB. Larger models need a higher `-Dtornado.device.memory`.
+
+## Forecasts
+
+How many blocks a forecast is off three seconds ahead, on average over five series of four whirlwinds that wander differently each time. The network learns nothing beforehand, only while it watches, and is not shown where a whirlwind will go. Each takes 90 seconds.
+
+| Whirlwind | Straight on | Keeps turning | Learned |
+|---|---|---|---|
+| First | 8.6 | 7.5 | 5.8 |
+| Second | 8.4 | 7.2 | 5.3 |
+| Third | 9.3 | 8.0 | 5.1 |
+| Fourth | 8.0 | 6.8 | 3.9 |
+
+Learning and forecasting twice a second takes about 9 ms each time on an Apple M4 Pro. Villagers go by the network as long as it has been better than the rule that the whirlwind keeps turning as it does now. Without a GPU they always go by that rule.
 
 ## Performance
 
@@ -147,9 +166,9 @@ Frames per second in the highlands scene with 50 villagers, at 2560×1440 on the
 
 | Scene | Plain | Cinematic |
 |---|---|---|
-| Village | 322 | 254 |
-| Village with a visible flow field | | 250 |
-| Storm and TornadoVM, painted by TornadoVM | 277 | 219 |
+| Village | 237 | 238 |
+| Village with a visible flow field | | 237 |
+| Storm and TornadoVM, painted by TornadoVM, with debris | 240 | 198 |
 | Storm and TornadoVM, drawn by the shader | 130 | 110 |
 
 The last row is from another run, in which the village reached 239 and 230. With `graphics=tornadovm`, painting one picture of 480×672 pixels takes 1.5 ms including transfers, and no frame waits for it.
@@ -204,7 +223,7 @@ Writing down what a player says took 0.1 to 0.3 seconds in the game. On 62 short
 ## Limitations
 
 - Only the open-air surface is mapped. Interiors, caves and water are not.
-- Block changes are noticed within a few seconds, on maps up to 256×256 blocks (16 chunks). Larger maps are read once per command.
+- Block changes are noticed within a few seconds.
 - Apart from the villager you speak to, only the first five to react find their own words. The others use stock lines.
 - The language model does not decide whom to believe. It only puts the decision into words.
 - Warnings are sorted into storms, monsters and everything else by English keywords.

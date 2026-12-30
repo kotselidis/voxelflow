@@ -9,8 +9,16 @@ public final class FlowFieldSolvers {
     }
 
     public static FlowFieldSolver create(int width, int depth) {
-        return (long) width * depth >= GPU_THRESHOLD && GpuRuntime.isAvailable()
-                ? new GpuFlowFieldSolver(width, depth)
-                : new CpuFlowFieldSolver();
+        return prefersGpu(width, depth) ? gpu(width, depth) : new CpuFlowFieldSolver();
+    }
+
+    /** Whether the GPU is there and worth using for a map of this size. */
+    public static boolean prefersGpu(int width, int depth) {
+        return (long) width * depth >= GPU_THRESHOLD && GpuRuntime.isAvailable();
+    }
+
+    /** Needs TornadoVM. */
+    public static FlowFieldSolver gpu(int width, int depth) {
+        return new GpuFlowFieldSolver(width, depth);
     }
 }
