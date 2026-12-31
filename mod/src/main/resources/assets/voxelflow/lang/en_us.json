@@ -5,5 +5,6 @@
   "generator.voxelflow.highlands": "VoxelFlow Highlands",
   "key.voxelflow.look": "Cinematic Look",
   "key.voxelflow.solver": "Solve on GPU or CPU",
-  "key.voxelflow.speak": "Speak to a Villager"
+  "key.voxelflow.speak": "Speak to a Villager",
+  "key.voxelflow.wish": "Say What to Create"
 }

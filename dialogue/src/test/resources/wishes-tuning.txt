@@ -1,0 +1,18 @@
+VOLCANO HUGE ERUPTING VILLAGE|make a huge angry volcano behind the village
+VOLCANO MEDIUM ERUPTING AHEAD|I want a volcano with lava
+VOLCANO SMALL SLEEPING AHEAD|Could we have a small quiet volcano here?
+VOLCANO MEDIUM SMOKING RIGHT|a smoking volcano on my right
+VOLCANO HUGE ERUPTING BEHIND|Create the biggest volcano ever right behind me, full of lava
+VOLCANO MEDIUM ERUPTING LEFT|Volcano to the left!
+VOLCANO SMALL ERUPTING VILLAGE|Put a baby volcano near the village and let it erupt
+VOLCANO HUGE SLEEPING LEFT|a massive sleeping volcano on the left side
+VOLCANO MEDIUM SMOKING AHEAD|A volcano that looks like it is about to wake up
+VOLCANO MEDIUM ERUPTING AHEAD|let the earth open and spit fire
+UNDO MEDIUM ERUPTING AHEAD|Undo that
+UNDO MEDIUM ERUPTING AHEAD|Remove the volcano
+UNDO MEDIUM ERUPTING AHEAD|I don't like it, take it away
+NOTHING MEDIUM ERUPTING AHEAD|What time is it?
+NOTHING MEDIUM ERUPTING AHEAD|Volcanoes are scary
+NOTHING MEDIUM ERUPTING AHEAD|Give me a horse
+NOTHING MEDIUM ERUPTING AHEAD|How hot is lava?
+NOTHING MEDIUM ERUPTING AHEAD|Make it rain

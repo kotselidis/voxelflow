@@ -141,7 +141,8 @@ public class VoxelFlowGameTests {
         });
     }
 
-    @GameTest(maxTicks = 300)
+    // Long enough for an alarm from one of the tests next to it to pass as well.
+    @GameTest(maxTicks = 900)
     public void feelingsPassAndFrightTurnsIntoRelief(GameTestHelper helper) {
         floor(helper);
         Villager villager = helper.spawnWithNoFreeWill(EntityTypes.VILLAGER, 2, 1, 2);

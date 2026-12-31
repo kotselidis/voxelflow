@@ -91,6 +91,15 @@ public final class JitllmDialogueModel implements DialogueModel {
     }
 
     @Override
+    public Wish wish(String message) {
+        return WishPrompt.understand(message, messages -> session.generate(GenerationRequest.builder()
+                .messages(messages)
+                .maxNewTokens(2)
+                .temperature(0)
+                .build()).text());
+    }
+
+    @Override
     public void close() {
         session.close();
         model.close();

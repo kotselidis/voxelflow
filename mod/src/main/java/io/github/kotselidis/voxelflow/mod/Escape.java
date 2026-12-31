@@ -18,12 +18,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /** Lets villagers run from a whirlwind, to wherever it does not go. All methods run on the server thread. */
 public final class Escape {
     private static final int MAP = 512;
-    /** Villagers closer than this run. */
-    static final double FEAR = Danger.REACH + 6;
     private static final double SPEED = 0.85;
     /** Outside the circle that the whirlwind goes round. Its middle is safe as well. */
     private static final double OUTSIDE = 108;
@@ -76,7 +75,7 @@ public final class Escape {
         this.crowds = crowds;
         this.errands = errands;
         this.bubbles = bubbles;
-        crowds.setDanger(this::danger);
+        crowds.addDanger(this::danger);
     }
 
     /** Lets a whirlwind loose, instead of the last one. */
@@ -226,28 +225,41 @@ public final class Escape {
         if (danger == null || level.getGameTime() % LOOK_TICKS != 0) {
             return;
         }
-        if (!crowds.isActive(threat.fleeing)) {
-            threat.fleeing = crowds.flee(level, refuges(threat.whirlwind), MAP, SPEED);
-            if (threat.fleeing == null) {
-                return;
+        List<Villager> near = near(level, danger).stream().filter(v -> !threat.updraft.holds(v)).toList();
+        threat.fleeing = scare(level, threat.fleeing, () -> refuges(threat.whirlwind), near, CRIES);
+    }
+
+    /**
+     * Frightens villagers, and sends those who are outdoors running.
+     *
+     * @param fleeing the crowd they join, or null when there is none yet
+     * @return the crowd they have joined, or null when there is nowhere to go
+     */
+    Crowd scare(ServerLevel level, Crowd fleeing, Supplier<List<BlockPos>> refuges, List<Villager> villagers, String[] cries) {
+        Crowd crowd = fleeing;
+        if (!crowds.isActive(crowd)) {
+            crowd = crowds.flee(level, refuges.get(), MAP, SPEED);
+            if (crowd == null) {
+                return null;
             }
         }
-        for (Villager villager : near(level, danger)) {
+        for (Villager villager : villagers) {
             if (isOutdoors(villager)) {
                 Mood.feel(villager, Mood.AFRAID, FRIGHT_TICKS);
             }
             // Being indoors is safe, and so is anybody who is on the way there.
-            if (!crowds.isWalking(villager) && !threat.updraft.holds(villager) && !errands.isHiding(villager) && isOutdoors(villager)) {
+            if (!crowds.isWalking(villager) && !errands.isHiding(villager) && isOutdoors(villager)) {
                 errands.cancel(villager);
                 if (villager.isSleeping()) {
                     villager.stopSleeping();
                 }
-                threat.fleeing.add(villager);
+                crowd.add(villager);
                 if (villager.getRandom().nextInt(12) == 0) {
-                    bubbles.say(villager, CRIES[villager.getRandom().nextInt(CRIES.length)]);
+                    bubbles.say(villager, cries[villager.getRandom().nextInt(cries.length)]);
                 }
             }
         }
+        return crowd;
     }
 
     /** Catches whoever is too close to a steered whirlwind. */
@@ -286,8 +298,8 @@ public final class Escape {
         for (int i = 2; i < at.length; i += 2) {
             box = box.minmax(new AABB(at[i], level.getMinY(), at[i + 1], at[i], level.getMaxY(), at[i + 1]));
         }
-        return level.getEntitiesOfClass(Villager.class, box.inflate(FEAR, 0, FEAR),
-                v -> v.isAlive() && danger.distance(v.getX(), v.getZ()) < FEAR);
+        return level.getEntitiesOfClass(Villager.class, box.inflate(Danger.FEAR, 0, Danger.FEAR),
+                v -> v.isAlive() && danger.isNear(v.getX(), v.getZ()));
     }
 
     /** The middle first. */

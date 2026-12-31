@@ -1,7 +1,7 @@
 package io.github.kotselidis.voxelflow.mod;
 
-import io.github.kotselidis.voxelflow.Danger;
 import io.github.kotselidis.voxelflow.FlowField;
+import io.github.kotselidis.voxelflow.Hazard;
 import io.github.kotselidis.voxelflow.Terrain;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -9,6 +9,7 @@ import net.minecraft.world.entity.Mob;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -27,7 +28,7 @@ public final class CrowdManager {
     private final ExecutorService executor = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().name("voxelflow-solver").daemon().factory());
     private final Solvers solvers = new Solvers();
-    private Function<ServerLevel, Danger> dangers = level -> null;
+    private final List<Function<ServerLevel, Hazard>> dangers = new ArrayList<>();
 
     /** What a crowd knows of the land. It is read again bit by bit, as reading it all takes too much of one tick. */
     private final class Plan implements Crowd.Planner {
@@ -51,7 +52,7 @@ public final class CrowdManager {
         public CompletableFuture<Crowd.Map2D> next(int age) {
             SurfaceScanner.scanRow(level, originX, originZ, land, row);
             row = (row + 1) % (land.depth() / Terrain.TILE);
-            boolean inDanger = dangers.apply(level) != null;
+            boolean inDanger = danger(level) != null;
             // Once more when it is over, for the ways to be straight again.
             boolean due = age % (inDanger ? DANGER_TICKS : REFRESH_TICKS) == 0 || wasInDanger && !inDanger;
             if (!due) {
@@ -64,10 +65,10 @@ public final class CrowdManager {
         /** Returns null when no goal is walkable. */
         CompletableFuture<Crowd.Map2D> solve() {
             Terrain terrain = land.copy();
-            Danger danger = dangers.apply(level);
+            Hazard danger = danger(level);
             // Nobody should run to a place that is about to be in danger, unless there is no other.
             List<BlockPos> safe = danger == null ? goals
-                    : goals.stream().filter(g -> danger.distance(g.getX(), g.getZ()) > Escape.FEAR).toList();
+                    : goals.stream().filter(g -> !danger.isNear(g.getX(), g.getZ())).toList();
             boolean any = false;
             for (BlockPos goal : safe.isEmpty() ? goals : safe) {
                 int x = goal.getX() - originX;
@@ -107,9 +108,14 @@ public final class CrowdManager {
         }
     }
 
-    /** Crowds keep away from what this says, which may be null. */
-    void setDanger(Function<ServerLevel, Danger> dangers) {
-        this.dangers = dangers;
+    /** Crowds keep away from what this says as well, which may be null. */
+    void addDanger(Function<ServerLevel, Hazard> danger) {
+        dangers.add(danger);
+    }
+
+    private Hazard danger(ServerLevel level) {
+        List<Hazard> now = dangers.stream().map(d -> d.apply(level)).filter(Objects::nonNull).toList();
+        return now.isEmpty() ? null : Hazard.all(now);
     }
 
     /** Returns null when the goal is not on walkable open ground. */

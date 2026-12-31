@@ -18,6 +18,8 @@ layout(std140) uniform View {
     vec4 Foot;
     // The colour of the sky, and how bright the lightning is.
     vec4 Sky;
+    // The crater of a volcano that erupts, in blocks from the camera, and how big it is; 0 for none.
+    vec4 Crater;
 };
 
 #endif

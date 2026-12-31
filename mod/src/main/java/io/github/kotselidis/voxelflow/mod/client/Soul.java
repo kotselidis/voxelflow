@@ -44,7 +44,7 @@ final class Soul {
         float fear = moods[Mood.AFRAID.ordinal()];
         Vec3 eyes = villager.getEyePosition(partial);
         Vec3 camera = Minecraft.getInstance().gameRenderer.mainCamera().position();
-        Vec3 storm = WhirlwindRenderer.strength(partial) > 0.2f ? WhirlwindRenderer.foot(partial) : null;
+        Vec3 storm = WhirlwindRenderer.strength(partial) > 0.2f ? WhirlwindRenderer.foot(partial) : EruptionRenderer.crater(partial);
         Vec3 target = storm != null && storm.distanceTo(eyes) < AWE ? storm.add(0, 18, 0) : null;
         boolean isStorm = target != null;
         if (target == null) {

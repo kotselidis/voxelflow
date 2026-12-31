@@ -1,0 +1,26 @@
+VOLCANO MEDIUM ERUPTING AHEAD|Can you create a volcano for me?
+VOLCANO HUGE ERUPTING AHEAD|Give me a gigantic volcano with rivers of lava
+VOLCANO SMALL ERUPTING AHEAD|One mini volcano, please, and make it blow
+VOLCANO MEDIUM ERUPTING VILLAGE|I'd like a volcano to rise behind the villagers' houses
+VOLCANO HUGE ERUPTING VILLAGE|Destroy the village with a colossal volcano right beside it
+VOLCANO MEDIUM SLEEPING AHEAD|Make a peaceful volcano without any lava
+VOLCANO SMALL SLEEPING RIGHT|To my right I want a small volcano that has been dead for ages
+VOLCANO HUGE SMOKING LEFT|A very large volcano on my left with only smoke coming out
+VOLCANO MEDIUM SMOKING BEHIND|behind me, a volcano that smokes but does not erupt
+VOLCANO SMALL ERUPTING LEFT|on the left a wee volcano spewing lava
+VOLCANO HUGE ERUPTING RIGHT|Huge furious volcano, right hand side
+VOLCANO MEDIUM ERUPTING BEHIND|Surprise me with an erupting volcano at my back
+VOLCANO HUGE SLEEPING AHEAD|I would love an enormous volcano, fast asleep
+VOLCANO SMALL SMOKING VILLAGE|a little volcano puffing away next to the village
+VOLCANO MEDIUM ERUPTING AHEAD|Show me an eruption
+UNDO MEDIUM ERUPTING AHEAD|Make the volcano disappear
+UNDO MEDIUM ERUPTING AHEAD|Restore the land
+UNDO MEDIUM ERUPTING AHEAD|Delete it again
+UNDO MEDIUM ERUPTING AHEAD|Please revert what you just did
+NOTHING MEDIUM ERUPTING AHEAD|Good morning everybody
+NOTHING MEDIUM ERUPTING AHEAD|My grandmother lives near a volcano
+NOTHING MEDIUM ERUPTING AHEAD|Build a bridge across the river
+NOTHING MEDIUM ERUPTING AHEAD|Why do volcanoes erupt?
+NOTHING MEDIUM ERUPTING AHEAD|Where can I find some food?
+NOTHING MEDIUM ERUPTING AHEAD|Turn it into night
+NOTHING MEDIUM ERUPTING AHEAD|That was a big eruption, wow

@@ -2,7 +2,7 @@
   "required": true,
   "package": "io.github.kotselidis.voxelflow.mod.mixin",
   "compatibilityLevel": "JAVA_25",
-  "mixins": ["VillagerMixin"],
+  "mixins": ["FlowingFluidMixin", "LavaFluidMixin", "VillagerMixin"],
   "client": ["client.CameraMixin", "client.EntityRenderersMixin", "client.GameRendererMixin", "client.LevelRendererMixin", "client.PostChainMixin", "client.PostPassAccessor", "client.TargetInputMixin"],
   "injectors": {"defaultRequire": 1}
 }

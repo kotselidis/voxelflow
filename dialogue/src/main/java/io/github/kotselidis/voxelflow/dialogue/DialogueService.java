@@ -84,6 +84,17 @@ public final class DialogueService implements AutoCloseable {
                 .whenComplete((reply, error) -> busy.remove(villager));
     }
 
+    /** Works out what a player wants the world to have. Returns null when the queue is full. */
+    public CompletableFuture<Wish> wish(String message) {
+        // Waits in the same queue as the villagers, under a name of its own.
+        UUID place = UUID.randomUUID();
+        if (closed || busy.size() >= MAX_WAITING || !busy.add(place)) {
+            return null;
+        }
+        String said = clean(message, MAX_MESSAGE);
+        return model.thenApplyAsync(m -> m.wish(said), executor).whenComplete((wish, error) -> busy.remove(place));
+    }
+
     /**
      * Lets a villager say something unprompted, and remember it.
      *

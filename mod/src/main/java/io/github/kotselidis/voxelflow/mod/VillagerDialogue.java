@@ -7,6 +7,7 @@ import io.github.kotselidis.voxelflow.dialogue.JitllmDialogueModel;
 import io.github.kotselidis.voxelflow.dialogue.Outcome;
 import io.github.kotselidis.voxelflow.dialogue.Persona;
 import io.github.kotselidis.voxelflow.dialogue.ProperNames;
+import io.github.kotselidis.voxelflow.dialogue.Wish;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -116,6 +117,11 @@ public final class VillagerDialogue {
     CompletableFuture<String> retell(Villager villager, int step, String heard) {
         CompletableFuture<String> told = service.retell(villager.getUUID(), step, heard);
         return told == null ? null : told.thenApplyAsync(text -> text, server::execute);
+    }
+
+    /** What a player wants the world to have. Returns null when the queue is full. */
+    CompletableFuture<Wish> wish(String message) {
+        return service.wish(message);
     }
 
     static void say(LivingEntity source, String line) {

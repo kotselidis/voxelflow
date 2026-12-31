@@ -40,7 +40,7 @@ public final class Looks implements ClientModInitializer {
     public static final Identifier CINEMATIC = Identifier.fromNamespaceAndPath("voxelflow", "cinematic");
     /** The uniform block that tells the shaders about the camera and the sky. */
     private static final String VIEW = "View";
-    private static final int VIEW_SIZE = 2 * 4 * 16 + 6 * 16;
+    private static final int VIEW_SIZE = 2 * 4 * 16 + 7 * 16;
     private static final int SAMPLES = 9;
     private static final int SPACING = 20;
 
@@ -167,5 +167,8 @@ public final class Looks implements ClientModInitializer {
         Vector3fc sky = level.skyRenderState.skyColor;
         float flash = strength * WhirlwindRenderer.flash(level.gameTime + (double) level.worldPartialTicks);
         out.putVec4(sky == null ? 0 : sky.x(), sky == null ? 0 : sky.y(), sky == null ? 0 : sky.z(), flash);
+        Vec3 crater = EruptionRenderer.foot();
+        Vec3 there = crater == null ? Vec3.ZERO : crater.subtract(camera.pos);
+        out.putVec4((float) there.x, (float) there.y, (float) there.z, crater == null ? 0 : EruptionRenderer.unit());
     }
 }

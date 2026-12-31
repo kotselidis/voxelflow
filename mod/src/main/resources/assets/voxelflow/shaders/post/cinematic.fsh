@@ -33,6 +33,19 @@ float mist(vec3 way, float far) {
     return mean * max(0.0, far - 14.0);
 }
 
+// How much of what is seen this way is the ash of a volcano; it hangs in front of the land, which is what the depth is of.
+float ash(vec3 way, float far) {
+    float there = length(Crater.xz);
+    float level_ = length(way.xz);
+    if (Crater.w <= 0.0 || level_ < 0.01 || far < there) {
+        return 0.0;
+    }
+    vec3 p = (way * there / level_ - Crater.xyz) / Crater.w;
+    // The same shape as in the shader that draws it.
+    float wide = 5.0 + p.y * 0.13 + 19.0 * smoothstep(62.0, 92.0, p.y);
+    return smoothstep(wide + 3.0, wide - 2.0, length(p.xz)) * smoothstep(0.0, 5.0, p.y) * smoothstep(118.0, 108.0, p.y);
+}
+
 // The mean over 3 by 3 pixels of the shade, but only of those that lie on the same surface.
 vec4 shade(float here) {
     vec2 size = vec2(textureSize(ShadeSampler, 0));
@@ -64,6 +77,10 @@ void main() {
     vec3 way = at / far;
     float toSun = max(0.0, dot(way, SunWay.xyz));
 
+    // Lava and fire shine by themselves, whatever shadow they lie in.
+    vec3 own = color * 1.12;
+    float hot = smoothstep(0.42, 0.62, color.r - color.b) * smoothstep(0.62, 0.78, color.r) * step(color.g * 1.25, color.r);
+
     if (!sky && far > 1.5) {
         // Shadows fall away from the sun, so they come from clouds to the side.
         vec3 world = at + Camera.xyz;
@@ -92,13 +109,16 @@ void main() {
         // Lightning comes from the cloud above the whirlwind.
         color *= 1.0 + 2.6 * Sky.w * exp(-beside / 80.0) * (0.35 + 0.65 * light.x);
         color += vec3(0.05, 0.06, 0.08) * Sky.w * exp(-beside / 80.0);
+        color = mix(color, own, hot * 0.9);
+        float cover = ash(way, far);
+        color = mix(color, own / 1.12, cover);
 
         float drift = 0.65 + 0.7 * noise(vec3(world.xz * 0.035 + SunWay.w * 0.05, world.y * 0.06));
         float amount = 1.0 - exp(-mist(way, min(far, 260.0)) * drift * (0.013 - 0.004 * rain));
         vec3 air = mix(vec3(0.035, 0.05, 0.10), vec3(0.66, 0.75, 0.86), day);
         air = mix(air, vec3(0.44, 0.49, 0.56) * (0.25 + 0.75 * day), rain);
         air = mix(air, WARM, pow(toSun, 6.0) * 0.75 * day * (1.0 - rain));
-        color = mix(color, air, min(amount, 0.72));
+        color = mix(color, air, min(amount, 0.72) * (1.0 - 0.55 * hot) * (1.0 - cover));
     }
 
     color += texture(NearSampler, texCoord).rgb * 0.55 + texture(WideSampler, texCoord).rgb * 0.75;

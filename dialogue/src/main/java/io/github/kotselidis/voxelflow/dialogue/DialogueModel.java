@@ -20,6 +20,11 @@ public interface DialogueModel extends AutoCloseable {
         return Action.NONE;
     }
 
+    /** What the player wants the world to have; {@link Wish#NOTHING} when unsure. */
+    default Wish wish(String message) {
+        return Wish.NOTHING;
+    }
+
     @Override
     default void close() {
     }

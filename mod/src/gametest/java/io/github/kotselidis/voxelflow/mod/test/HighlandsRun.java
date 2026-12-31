@@ -5,6 +5,7 @@ import io.github.kotselidis.voxelflow.mod.Escape;
 import io.github.kotselidis.voxelflow.mod.Foresight;
 import io.github.kotselidis.voxelflow.mod.Mood;
 import io.github.kotselidis.voxelflow.mod.Speech;
+import io.github.kotselidis.voxelflow.mod.Volcano;
 import io.github.kotselidis.voxelflow.mod.VoxelFlowMod;
 import io.github.kotselidis.voxelflow.mod.Whirlwind;
 import io.github.kotselidis.voxelflow.mod.client.Looks;
@@ -89,6 +90,9 @@ public class HighlandsRun extends FilmScene {
         }
         if (PARTS.contains("packed")) {
             packed();
+        }
+        if (PARTS.contains("volcano")) {
+            volcano();
         }
         if (PARTS.contains("speeds")) {
             speeds();
@@ -336,6 +340,63 @@ long now = server.overworld().getGameTime();
         sleep(3);
         screenshot("packed");
         measure("1,200 villagers in front of the camera", 8);
+    }
+
+    /** One behind the village, which grows, erupts and is undone. */
+    private void volcano() {
+        command("time set " + System.getProperty("voxelflow.time", "11200"));
+        List<Villager> guests = onServer(server -> spawnCrowd(server.overworld(), 200));
+        move(centre.x, centre.y, centre.z + 26, 180, 0);
+        sleep(1);
+        command("create " + System.getProperty("voxelflow.wish", "make a huge angry volcano behind the village"));
+        for (int i = 0; i < 40 && onServer(server -> VoxelFlowMod.volcanoes().in(server.overworld()) == null); i++) {
+            sleep(0.25);
+        }
+        Volcano volcano = onServer(server -> VoxelFlowMod.volcanoes().in(server.overworld()));
+        if (volcano == null) {
+            LOGGER.error("Volcano: none came up");
+            return;
+        }
+        Vec3 there = Vec3.atBottomCenterOf(volcano.centre()).subtract(centre);
+        LOGGER.info("Volcano: at {} from the square", there);
+        // From the other side of the village, with the houses in front.
+        Vec3 way = there.multiply(1, 0, 1).normalize();
+        Vec3 back = way.scale(-46).add(way.z * 12, 24, -way.x * 12);
+        View wide = view(back.x, back.y, back.z, there.x, there.y + 26, there.z);
+        cut(wide, wide, 1);
+        for (int s = 0; s < Integer.getInteger("voxelflow.flight", 60); s++) {
+            sleep(1);
+            int second = s;
+            LOGGER.info(this.<String>onServer(server -> String.format("Volcano: %d s, %s, %d blocks, %d columns of lava, %.1f ms a flow; %d afraid, %d walking; tick %.1f ms", second,
+                    volcano.phase(), volcano.changed(), volcano.lavaColumns(), volcano.flowMillis(), guests.stream().filter(v -> Mood.of(v) == Mood.AFRAID).count(),
+                    VoxelFlowMod.crowds().walking(server.overworld()), server.getAverageTickTimeNanos() / 1e6)));
+            if (s % 5 == 4) {
+                screenshot("volcano " + (s < 9 ? "0" : "") + (s + 1));
+            }
+            if (s == 24) {
+                Vec3 far = way.scale(-40).add(way.z * 95, 30, -way.x * 95);
+                View whole = view(far.x, far.y, far.z, there.x, there.y + 62, there.z);
+                cut(whole, whole, 1);
+            }
+            if (s == 34) {
+                measure("Volcano, cinematic", 4);
+                Vec3 near = there.subtract(way.scale(62)).add(way.z * 26, 20, -way.x * 26);
+                View close = view(near.x, near.y, near.z, there.x, there.y + 16, there.z);
+                cut(close, close, 1);
+            }
+        }
+        LOGGER.info("Volcano: {} of {} villagers alive", this.<Long>onServer(server -> guests.stream().filter(Villager::isAlive).count()), guests.size());
+        cut(wide, wide, 1);
+        command("undo");
+        sleep(2);
+        screenshot("volcano sinking");
+        sleep(5);
+        LOGGER.info("Volcano: gone {}", this.<Boolean>onServer(server -> VoxelFlowMod.volcanoes().in(server.overworld()) == null));
+        screenshot("volcano undone");
+        onServer(server -> {
+            guests.forEach(Villager::discard);
+            return null;
+        });
     }
 
     private static int everybody(MinecraftServer server) {

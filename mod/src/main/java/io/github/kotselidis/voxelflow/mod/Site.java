@@ -97,7 +97,8 @@ final class Site {
                 || s.is(Blocks.GRAVEL) || s.is(Blocks.SNOW_BLOCK) || s.is(Blocks.SANDSTONE) || s.is(Blocks.CALCITE);
     }
 
-    private static boolean isPlant(BlockState s) {
+    /** Whatever may give way: air, plants and trees. */
+    static boolean isPlant(BlockState s) {
         return s.isAir() || s.canBeReplaced() || isTree(s) || s.is(BlockTags.FLOWERS) || s.is(BlockTags.SAPLINGS)
                 || s.is(BlockTags.SNOW) || s.is(Blocks.BEE_NEST) || s.is(Blocks.BROWN_MUSHROOM) || s.is(Blocks.RED_MUSHROOM);
     }
@@ -222,7 +223,7 @@ final class Site {
         }
         for (BlockPos log : felled) {
             for (BlockPos p : BlockPos.betweenClosed(log.offset(-5, -3, -5), log.offset(5, 5, 5))) {
-                if (level.getBlockState(p).is(BlockTags.LEAVES) && !hasTrunk(p)) {
+                if (level.getBlockState(p).is(BlockTags.LEAVES) && !hasTrunk(level, p)) {
                     level.setBlock(p, Blocks.AIR.defaultBlockState(), FLAGS);
                 }
             }
@@ -246,7 +247,7 @@ final class Site {
         }
     }
 
-    private boolean hasTrunk(BlockPos leaf) {
+    static boolean hasTrunk(ServerLevel level, BlockPos leaf) {
         for (BlockPos p : BlockPos.betweenClosed(leaf.offset(-4, -4, -4), leaf.offset(4, 2, 4))) {
             if (level.getBlockState(p).is(BlockTags.LOGS)) {
                 return true;

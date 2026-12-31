@@ -33,3 +33,10 @@ tasks.register('movingTargets', JavaExec) {
     mainClass = 'io.github.kotselidis.voxelflow.MovingTargetsBenchmark'
     jvmArgs rootProject.tornadoArgs
 }
+
+tasks.register('lava', JavaExec) {
+    description = 'Compares the CPU and the GPU at moving lava.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.kotselidis.voxelflow.LavaBenchmark'
+    jvmArgs rootProject.tornadoArgs
+}

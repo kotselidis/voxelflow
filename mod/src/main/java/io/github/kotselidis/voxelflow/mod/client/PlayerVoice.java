@@ -27,6 +27,8 @@ import java.util.concurrent.Executors;
  */
 public final class PlayerVoice implements ClientModInitializer {
     public static final String KEY = "key.voxelflow.speak";
+    /** For the same, but the words say what to create. */
+    public static final String WISH_KEY = "key.voxelflow.wish";
 
     /** Told about everything the player says. */
     public interface Listener {
@@ -70,6 +72,8 @@ public final class PlayerVoice implements ClientModInitializer {
                 Thread.ofPlatform().name("voxelflow-hearing").daemon().factory());
         KeyMapping key = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping(KEY, InputConstants.KEY_V, KeyMapping.Category.MULTIPLAYER));
+        KeyMapping wish = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping(WISH_KEY, InputConstants.KEY_B, KeyMapping.Category.MULTIPLAYER));
         executor.execute(() -> {
             try {
                 hearing = new Hearing(Path.of(MODEL));
@@ -85,14 +89,15 @@ public final class PlayerVoice implements ClientModInitializer {
             }
         });
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
-            held = key.isDown() && mc.player != null;
+            held = (key.isDown() || wish.isDown()) && mc.player != null;
             if (held && !busy) {
                 busy = true;
+                String command = wish.isDown() ? "create " : "talk ";
                 Listener l = listener;
                 Heard heard = l == null ? (text, samples, millis) -> { } : l.speaking();
                 executor.execute(() -> {
                     try {
-                        hear(mc, heard);
+                        hear(mc, heard, command);
                     } catch (IOException e) {
                         LOGGER.warn("Could not listen", e);
                         show(mc, "No microphone found");
@@ -108,7 +113,7 @@ public final class PlayerVoice implements ClientModInitializer {
         });
     }
 
-    private void hear(Minecraft mc, Heard heard) throws IOException {
+    private void hear(Minecraft mc, Heard heard, String command) throws IOException {
         if (hearing == null) {
             show(mc, "Villagers cannot hear you: the speech recognition model did not load");
             return;
@@ -143,7 +148,7 @@ public final class PlayerVoice implements ClientModInitializer {
         show(mc, "“" + said + "”");
         mc.execute(() -> {
             if (mc.player != null) {
-                mc.player.connection.sendCommand("talk " + said);
+                mc.player.connection.sendCommand(command + said);
             }
         });
     }

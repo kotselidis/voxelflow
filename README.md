@@ -22,6 +22,8 @@ Crowds and conversation for voxel worlds, in Java, running on the GPU through [T
 
 **Faces.** Villagers show how they feel. They blink, glance around, look at whoever is talking and frown at news they do not believe, and their lips move with their voices. They have hands to talk with, knees to run on, and throw their arms up when a TornadoVM comes. The faces are made from the villager texture you have, so clothes and resource packs still fit. Children, and villagers more than 40 blocks away, look as they always did.
 
+**Volcano.** Ask for "a huge angry volcano behind the village", typed or spoken, and one rises out of the ground, throws up ash and glowing rocks, and pours lava. The language model only fills in what kind it is, how big, in what mood and where; the game builds it. The lava is simulated on the GPU: it runs down the gullies, fills the hollows of the real land, cools and turns to rock, while villagers run from it. `/undo` puts back every block that changed.
+
 **Escape.** Villagers who are outside run from a TornadoVM. As it moves, their flow field is solved again five times a second, so their ways bend around it and around where they expect it next. Nobody tells them where it is going: a recurrent network learns its ways while they watch, through [jitNN](https://github.com/beestream-ai/jitNN) on the GPU, and gets better with every TornadoVM. You can steer one yourself and try to catch them, while they learn your habits.
 
 - `core`: the flow-field solvers. No Minecraft dependency.
@@ -63,6 +65,7 @@ Gradle picks Metal on macOS and OpenCL elsewhere. `-Pgpu=cuda`, `opencl` or `met
 ./gradlew :mod:runGametest
 ./gradlew :core:benchmark
 ./gradlew :core:movingTargets
+./gradlew :core:lava                   # compares the CPU and GPU at moving lava
 ./gradlew :forecast:evaluateForecast   # add -Ppilots=true for whirlwinds that made-up players steer
 ./gradlew :trust:evaluateTrust
 ./gradlew :voice:trySpeech -Pvoice=/path/to/voice/folder   # speaks a few lines to voice/build/speech
@@ -74,6 +77,7 @@ Gradle picks Metal on macOS and OpenCL elsewhere. `-Pgpu=cuda`, `opencl` or `met
 ./gradlew :mod:runDemo -Pscene=live -Pmodel=/path/to/model.gguf -Pvoice=/path/to/voice/folder -Phearing=/path/to/parakeet.gguf  # films while you play: /action starts, /cut stops
 python3 film/edit.py --live                           # adds the voices to your live take
 ./gradlew :mod:runDemo -Pscene=highlands              # films a village in the hills, a visible flow field and a TornadoVM; -Pparts=flow,escape plays only those
+./gradlew :mod:runDemo -Pscene=highlands -Pparts=volcano -Pmodel=/path/to/model.gguf   # a volcano behind the village; -Pwish="..." asks for another
 ./gradlew :mod:runDemo -Pscene=crowd-load             # sends up to 6,000 mobs across a 1024×1024 map
 ./gradlew :dialogue:tryDialogue -Pmodel=/path/to/model.gguf
 ```
@@ -83,6 +87,7 @@ python3 film/edit.py --live                           # adds the voices to your 
 `./gradlew :mod:runClient -Pmodel=/path/to/model.gguf` starts a development client. Add `-Pvoice=/path/to/voice/folder` for natural voices, and `-Phearing=/path/to/parakeet.gguf` to speak to villagers yourself.
 
 - Hold **V** and speak to the nearest villager within 6 blocks; your words appear while you talk. The key can be changed in the game's controls.
+- Hold **B** and say what to create, the same as `/create` below. This needs operator permissions
 - Press **K** to switch the cinematic look on or off. `look=cinematic` in `config/voxelflow.properties` starts with it on. Shadows and reflections only know what is in the picture, so they may change at its edges. *Hide Lightning Flashes* in the accessibility settings turns the flashes off.
 - Press **J** to switch between solving flow fields on the GPU and on the CPU. The fields are the same, only the time differs. This needs the permission to use `/voxelflow`
 - `graphics=tornadovm` in the same file has Java kernels on TornadoVM paint the TornadoVM, instead of a shader, and move the debris around it. Without TornadoVM the shader does it anyway, and there is no debris. In the demo scenes, `-Pgraphics=tornadovm` does the same.
@@ -106,6 +111,8 @@ Without a GPU, simple rules decide instead: most villagers are fooled once, a fe
 
 With operator permissions:
 
+- `/create <words>` makes a volcano, for example `/create a small smoking volcano on my left`. It can be small, medium or huge (about 35, 60 or 90 blocks wide); sleeping, smoking or erupting; and in front of you, behind you, to your left or right, or by the village. Without a language model, simple keywords decide. It looks for dry, natural ground close to there, and refuses if there is none. There can be one at a time. An eruption lasts a minute, and the lava has turned to rock about a minute later, except in the crater. Lava flows round buildings, sets nothing on fire and does not hurt villagers who run from it, but it does burn players in survival mode
+- `/undo` lets the volcano sink and puts the land back, along with trees and flowers. Whatever was built in its place since is lost
 - `/voxelflow gather [chunks]` calls the villagers in a square of that many chunks (default 16, maximum 64) to where you stand
 - `/voxelflow trust` tells you how many villagers within 64 blocks would believe you, about a storm and about monsters
 - `/voxelflow trust show` puts a cloud (storms) and a skull (monsters) above every villager, from red to green by how far it would believe you; `/voxelflow trust hide` removes them
@@ -198,6 +205,10 @@ Requests understood correctly, on 60 phrases that were not used while writing th
 
 With Granite, deciding and answering together took about 0.8 to 1.1 seconds on the same machine, outside the game. Measure another model with `./gradlew :dialogue:evaluateActions -Pmodel=/path/to/model.gguf`.
 
+Wishes for a volcano, on 26 phrases that were not used while writing the prompt: Granite 4.0 1B knew in 23 whether to make one, to undo it or to do nothing, and in 22 got the size, mood and place right as well. It took 1 second each. Twice it took a wish for a sleeping volcano for an undo. Measure another model with `./gradlew :dialogue:evaluateWishes -Pmodel=/path/to/model.gguf`.
+
+Moving lava by eight steps on a map of 256×256 blocks takes 1.3 ms on the GPU and 3.2 ms on the CPU, and on 512×512 blocks 2.2 and 12.7 ms, including transfers. A huge volcano that erupts next to the village, with 250 villagers and the cinematic look, ran at 120 frames per second or more, with a server tick of about 11 ms.
+
 How often a villager judges a warning rightly, after its first four from players with a habit. 64 villagers, 12 warnings each, average of two runs that were not used for tuning.
 
 | The player | Simple rules | Learned |
@@ -246,10 +257,12 @@ Writing down what a player says took 0.1 to 0.3 seconds in the game. On 62 short
 - The speech model has one English voice. Villagers differ in pitch and speed, and unusual words may be mispronounced.
 - The microphone is only open while the key is held, and recordings stay in memory, except in a live take, which saves them with the film. The words are sent to the game's server like any other chat.
 - Villagers' voices from loudspeakers can reach the microphone. Headphones help.
-- Only players who have the mod installed hear the voices and see the faces.
+- Only players who have the mod installed hear the voices and see the faces, the ash and the glowing rocks.
 - Replies are checked against a short list of unsuitable words, which will not catch everything.
 - Unloaded chunks count as blocked.
 - Villagers answer one at a time, and forget conversations, though not false alarms, when the server stops.
 - Small models make things up, and may forget or contradict what was said.
 - Requests are sometimes misunderstood, and what a villager says may not quite match what it does.
+- A volcano can only be undone until the world is closed. After that it stays, with all its lava turned to rock.
+- Lava does not notice blocks that are placed or removed after the eruption has begun, and stops 128 blocks from the crater.
 - Any player can call or alarm the village with `/talk`.

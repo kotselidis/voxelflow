@@ -4,6 +4,8 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.kotselidis.voxelflow.dialogue.ProperNames;
 import io.github.kotselidis.voxelflow.GpuRuntime;
 import io.github.kotselidis.voxelflow.dialogue.DialogueService;
+import io.github.kotselidis.voxelflow.dialogue.Wish;
+import io.github.kotselidis.voxelflow.dialogue.WishWords;
 import io.github.kotselidis.voxelflow.trust.Warning;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -28,6 +30,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 
 public final class VoxelFlowMod implements ModInitializer {
     static final Logger LOGGER = LoggerFactory.getLogger("voxelflow");
@@ -43,6 +47,7 @@ public final class VoxelFlowMod implements ModInitializer {
     private static FlowView flow;
     private static Escape escape;
     private static Show show;
+    private static Volcanoes volcanoes;
     private static final int FLIGHT_TICKS = 20 * 90;
 
     /** The running server's crowds. */
@@ -62,6 +67,16 @@ public final class VoxelFlowMod implements ModInitializer {
     /** The show on the running server. */
     public static Show show() {
         return show;
+    }
+
+    /** What players have wished for on the running server. */
+    public static Volcanoes volcanoes() {
+        return volcanoes;
+    }
+
+    /** Whether lava there belongs to a volcano, which moves it itself. */
+    public static boolean isVolcanic(ServerLevel level, BlockPos pos) {
+        return volcanoes != null && volcanoes.owns(level, pos);
     }
 
     static FlowView flow() {
@@ -99,6 +114,7 @@ public final class VoxelFlowMod implements ModInitializer {
         Mood.register();
         FlowView.register();
         Whirlwind.register();
+        Eruption.register();
         Flying.register();
         Show.register();
         ServerPlayNetworking.registerGlobalReceiver(Flying.Place.TYPE,
@@ -116,10 +132,15 @@ public final class VoxelFlowMod implements ModInitializer {
             flow = new FlowView(crowds);
             escape = new Escape(crowds, errands, bubbles);
             show = new Show(crowds, escape, flow);
+            volcanoes = new Volcanoes(crowds, escape);
         });
-        ServerPlayConnectionEvents.JOIN.register((listener, sender, server) -> escape.greet(listener.player));
+        ServerPlayConnectionEvents.JOIN.register((listener, sender, server) -> {
+            escape.greet(listener.player);
+            volcanoes.greet(listener.player);
+        });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             show.stop();
+            volcanoes.close();
             crowds.close();
             bubbles.close();
             markers.close();
@@ -138,6 +159,7 @@ public final class VoxelFlowMod implements ModInitializer {
         ServerTickEvents.END_LEVEL_TICK.register(level -> {
             show.tick(level);
             escape.tick(level);
+            volcanoes.tick(level);
             crowds.tick(level);
             errands.tick(level);
             rumours.tick(level);
@@ -153,6 +175,13 @@ public final class VoxelFlowMod implements ModInitializer {
             dispatcher.register(Commands.literal("gossip")
                     .then(Commands.argument("story", StringArgument.greedyString())
                             .executes(c -> gossip(c.getSource(), StringArgument.getString(c, "story")))));
+            dispatcher.register(Commands.literal("create")
+                    .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                    .then(Commands.argument("wish", StringArgument.greedyString())
+                            .executes(c -> create(c.getSource(), StringArgument.getString(c, "wish")))));
+            dispatcher.register(Commands.literal("undo")
+                    .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                    .executes(c -> undo(c.getSource())));
             dispatcher.register(Commands.literal("voxelflow")
                         .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                         .then(Commands.literal("gather")
@@ -221,6 +250,64 @@ public final class VoxelFlowMod implements ModInitializer {
             return 0;
         }
         VillagerDialogue.say(player, "<" + player.getPlainTextName() + "> " + message);
+        return 1;
+    }
+
+    private static int create(CommandSourceStack source, String message) throws CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        if (message.length() > DialogueService.MAX_MESSAGE) {
+            source.sendFailure(Component.literal("Keep it under " + DialogueService.MAX_MESSAGE + " characters"));
+            return 0;
+        }
+        if (dialogue == null) {
+            return grant(source, player, WishWords.read(message));
+        }
+        CompletableFuture<Wish> wish = dialogue.wish(message);
+        if (wish == null) {
+            source.sendFailure(Component.literal("Too much is going on, try again in a moment"));
+            return 0;
+        }
+        wish.whenCompleteAsync((understood, error) -> {
+            if (error != null) {
+                LOGGER.error("Could not understand a wish", error);
+            }
+            if (!player.hasDisconnected()) {
+                // The model may not have loaded.
+                grant(source, player, error != null ? WishWords.read(message) : understood);
+            }
+        }, source.getServer());
+        return 1;
+    }
+
+    private static int grant(CommandSourceStack source, ServerPlayer player, Wish wish) {
+        LOGGER.info("Understood {}", wish);
+        switch (wish.kind()) {
+            case UNDO -> {
+                return undo(source);
+            }
+            case NOTHING -> {
+                source.sendFailure(Component.literal("I can only make volcanoes so far, and undo them"));
+                return 0;
+            }
+            default -> {
+                String problem = volcanoes.raise(player, wish);
+                if (problem != null) {
+                    source.sendFailure(Component.literal(problem));
+                    return 0;
+                }
+                source.sendSuccess(() -> Component.literal("The ground is shaking: a " + wish.size().name().toLowerCase(Locale.ROOT)
+                        + " volcano, " + wish.mood().name().toLowerCase(Locale.ROOT) + ". Use /undo to put the land back"), true);
+                return 1;
+            }
+        }
+    }
+
+    private static int undo(CommandSourceStack source) {
+        if (!volcanoes.undo(source.getLevel())) {
+            source.sendFailure(Component.literal("There is nothing to undo"));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Putting the land back"), true);
         return 1;
     }
 
