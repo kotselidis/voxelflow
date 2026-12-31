@@ -22,7 +22,7 @@ public final class Gestures {
     }
 
     /** The share of the picture that stands for the whole screen. */
-    private static final double REACH = 0.72;
+    public static final double REACH = 0.72;
     private static final double GRAB_SECONDS = 0.07;
     private static final double RELEASE_SECONDS = 0.13;
     /** A hand that is not found for a moment does not let go. */
@@ -64,9 +64,10 @@ public final class Gestures {
                 missing = 0;
                 follow(grip, true, width, height, seconds);
                 widen(hands, grip, width, seconds);
-            } else if (hands.stream().anyMatch(h -> away(h, width, height) < 0.35)) {
+            } else if (hands.stream().anyMatch(h -> !h.isFist() && away(h, width, height) < 0.35)) {
                 open += seconds;
             } else {
+                // A hand that closes has not let go, so nothing is built.
                 missing += seconds;
             }
             if (open > RELEASE_SECONDS || missing > LOST_SECONDS) {

@@ -28,7 +28,9 @@ final class HandRenderer {
     private static final int[][] BONES = {{0, 1, 2, 3, 4}, {0, 5, 6, 7, 8}, {5, 9, 10, 11, 12}, {9, 13, 14, 15, 16}, {13, 17, 18, 19, 20}, {0, 17}};
     /** How far in front of the eye the hands are. */
     private static final float NEAR = 0.6f;
-    private static final float THICK = 0.0045f;
+    private static final float THICK = 0.003f;
+    /** From the wrist to the middle finger, as a share of the screen's height: hands near the camera would hide everything. */
+    private static final double LARGEST = 0.1;
 
     private static final int CYAN = 0x35C8FF;
     private static final int GOLD = 0xFFB040;
@@ -57,9 +59,13 @@ final class HandRenderer {
                 aim(target.subtract(camera.pos), pose, out);
             }
             for (int i = 0; i < hands.length; i++) {
-                hand(hands[i], color(seen, i), camera, seen.width(), seen.height(), pose, out);
+                hand(hands[i], isPinching(seen, i), color(seen, i), camera, seen.width(), seen.height(), pose, out);
             }
         });
+    }
+
+    private static boolean isPinching(HandWatch.View seen, int hand) {
+        return hand < seen.hands().size() && seen.hands().get(hand).isPinching(seen.state().holds());
     }
 
     private static int color(HandWatch.View seen, int hand) {
@@ -67,7 +73,7 @@ final class HandRenderer {
             return CYAN;
         }
         Hand one = seen.hands().get(hand);
-        return one.isPinching(seen.state().holds()) ? GOLD : one.isFist() ? PINK : CYAN;
+        return isPinching(seen, hand) ? GOLD : one.isFist() ? PINK : CYAN;
     }
 
     /** Just the shape that the server will build, on the ground as it is. */
@@ -144,10 +150,18 @@ final class HandRenderer {
         }
     }
 
-    private static void hand(float[] points, int color, CameraRenderState camera, int width, int height, PoseStack.Pose pose, VertexConsumer out) {
+    /** The finger tips stay where they point, and the rest of the hand shrinks towards them. */
+    private static void hand(float[] points, boolean isPinching, int color, CameraRenderState camera, int width, int height, PoseStack.Pose pose, VertexConsumer out) {
         Vector3f[] at = new Vector3f[Hand.POINTS];
+        Hand hand = new Hand(points, 1);
+        int other = isPinching ? Hand.THUMB_TIP : Hand.INDEX_TIP;
+        double tipX = (hand.x(Hand.INDEX_TIP) + hand.x(other)) / 2;
+        double tipY = (hand.y(Hand.INDEX_TIP) + hand.y(other)) / 2;
+        double scale = Math.min(1 / (Gestures.REACH * height), LARGEST / Math.max(1, hand.size()));
+        double aspect = Math.abs(camera.projectionMatrix.m11() / camera.projectionMatrix.m00());
         for (int p = 0; p < at.length; p++) {
-            at[p] = HandControl.way(camera, Gestures.onScreen(points[3 * p], width), Gestures.onScreen(points[3 * p + 1], height)).mul(NEAR);
+            at[p] = HandControl.way(camera, Gestures.onScreen(tipX, width) + (hand.x(p) - tipX) * scale / aspect,
+                    Gestures.onScreen(tipY, height) + (hand.y(p) - tipY) * scale).mul(NEAR);
         }
         Vector3f right = camera.orientation.transform(new Vector3f(1, 0, 0));
         Vector3f up = camera.orientation.transform(new Vector3f(0, 1, 0));

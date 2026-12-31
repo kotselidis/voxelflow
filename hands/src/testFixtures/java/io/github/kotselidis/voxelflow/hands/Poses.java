@@ -26,6 +26,15 @@ public final class Poses {
         return hand(x, y, size, new boolean[]{true, true, true, true}, true);
     }
 
+    /** @param apart how far the two fingers are from each other, for the size of the hand. Only the middle finger is up */
+    static Hand nearlyPinching(double x, double y, double size, double apart) {
+        Hand hand = hand(x, y, size, new boolean[]{true, true, false, false}, true);
+        float[] points = hand.points();
+        points[3 * Hand.INDEX_TIP] = (float) (hand.x(Hand.THUMB_TIP) + apart * hand.size());
+        points[3 * Hand.INDEX_TIP + 1] = (float) hand.y(Hand.THUMB_TIP);
+        return hand;
+    }
+
     private static Hand hand(double x, double y, double size, boolean[] up, boolean pinch) {
         float[] points = new float[3 * Hand.POINTS];
         for (int i = 1; i <= 4; i++) {

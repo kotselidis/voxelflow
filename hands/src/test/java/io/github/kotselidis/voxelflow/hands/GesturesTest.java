@@ -73,6 +73,25 @@ class GesturesTest {
     }
 
     @Test
+    void closingTheHandDoesNotLetGo() {
+        show(1, Poses.open(320, 150, SIZE));
+        show(0.5, Poses.pinching(320, 150, SIZE));
+        show(2, Poses.fist(320, 150, SIZE));
+        assertEquals(List.of(Gestures.Event.GRABBED, Gestures.Event.LOST, Gestures.Event.FIST), events);
+    }
+
+    @Test
+    void fingersThatNearlyTouchPinch() {
+        assertTrue(Poses.nearlyPinching(320, 150, SIZE, 0.33).isPinching(false));
+        assertFalse(Poses.nearlyPinching(320, 150, SIZE, 0.45).isPinching(false));
+        assertTrue(Poses.nearlyPinching(320, 150, SIZE, 0.45).isPinching(true), "it takes more to let go");
+        assertFalse(Poses.nearlyPinching(320, 150, SIZE, 0.65).isPinching(true));
+        assertFalse(Poses.pointing(320, 150, SIZE).isPinching(false));
+        assertFalse(Poses.open(320, 150, SIZE).isPinching(true));
+        assertFalse(Poses.fist(320, 150, SIZE).isPinching(false));
+    }
+
+    @Test
     void aSecondHandMakesItWider() {
         show(1, Poses.pinching(200, 200, SIZE));
         assertEquals(1, show(0.5, Poses.pinching(200, 200, SIZE), Poses.open(400, 150, SIZE)).spread(), 0.02, "nothing jumps when a hand comes");

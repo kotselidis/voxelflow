@@ -10,8 +10,8 @@ package io.github.kotselidis.voxelflow.hands;
 public record Hand(float[] points, float sure) {
     public static final int POINTS = 21;
     static final int WRIST = 0;
-    static final int THUMB_TIP = 4;
-    static final int INDEX_TIP = 8;
+    public static final int THUMB_TIP = 4;
+    public static final int INDEX_TIP = 8;
     /** Where the middle finger begins, which hardly moves when the fingers do. */
     static final int PALM = 9;
     /** Where the four fingers begin. The thumb does what it wants. */
@@ -23,6 +23,11 @@ public record Hand(float[] points, float sure) {
 
     public double y(int point) {
         return points[3 * point + 1];
+    }
+
+    /** From the wrist to the middle finger, in dots. The whole hand is about twice as long. */
+    public double size() {
+        return apart(WRIST, PALM);
     }
 
     double apart(int a, int b) {
@@ -51,12 +56,12 @@ public record Hand(float[] points, float sure) {
         return stretched() == 0;
     }
 
-    /** Whether thumb and index finger touch while others are up, as they touch in a fist too. It takes less to go on than to begin. */
+    /** Whether thumb and index finger touch, or nearly, while another is up, as they touch in a fist too. It takes less to go on than to begin. */
     public boolean isPinching(boolean already) {
         int up = 0;
         for (int i = 1; i < FINGERS.length; i++) {
             up += isStretched(FINGERS[i]) ? 1 : 0;
         }
-        return up >= (already ? 1 : 2) && apart(THUMB_TIP, INDEX_TIP) < (already ? 0.42 : 0.27) * apart(WRIST, PALM);
+        return up >= 1 && apart(THUMB_TIP, INDEX_TIP) < (already ? 0.55 : 0.36) * size();
     }
 }

@@ -42,6 +42,8 @@ public final class HandControl implements ClientModInitializer {
     private static final double TOO_LOW = 5;
     /** How wide it is for its height, until a second hand says otherwise. */
     private static final double SLOPE = 0.95;
+    /** A hand that is larger than this share of the picture soon loses its fingers at the edges. */
+    private static final double TOO_NEAR = 0.3;
     private static final int HINT_TICKS = 4;
     /** How long the outline takes to go once the ground rises. */
     private static final double FADE_SECONDS = 2.5;
@@ -229,6 +231,9 @@ public final class HandControl implements ClientModInitializer {
             hint = held.pulled < TOO_LOW ? "Lift your hand"
                     : problem != null ? "It cannot rise there: " + problem
                     : held.height + " high, " + 2 * held.radius + " wide. Let go to build it";
+            show(mc, hint);
+        } else if (view.hands().stream().anyMatch(h -> h.size() > TOO_NEAR * view.height())) {
+            hint = "Move your hand back a little";
             show(mc, hint);
         } else if (target != null) {
             hint = "Pinch to take hold of the ground";
