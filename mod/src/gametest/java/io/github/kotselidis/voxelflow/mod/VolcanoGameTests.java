@@ -176,4 +176,37 @@ public class VolcanoGameTests {
             helper.succeed();
         });
     }
+
+    @GameTest(maxTicks = 1200)
+    public void aSmokingVolcanoCanBeWokenOnce(GameTestHelper helper) {
+        Place place = new Place(helper, 10000, Wish.Mood.SMOKING);
+        helper.onEachTick(place.volcano::tick);
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(place.volcano.phase() == Volcano.Phase.RESTING, "it still grows"))
+                .thenExecute(() -> {
+                    helper.assertTrue(place.lava(0) == 0, "there is lava already");
+                    helper.assertTrue(place.volcano.awaken(), "it sleeps on");
+                    helper.assertFalse(place.volcano.awaken(), "it erupts twice");
+                })
+                .thenWaitUntil(() -> helper.assertTrue(place.lava(18) > 60, "only " + place.lava(18) + " blocks of lava have come down"))
+                .thenExecute(place.volcano::undo)
+                .thenWaitUntil(() -> helper.assertTrue(place.volcano.phase() == Volcano.Phase.GONE, "still there"))
+                .thenExecute(() -> {
+                    place.checkRestored(helper);
+                    place.leave();
+                })
+                .thenSucceed();
+    }
+
+    @GameTest
+    public void noGameCanAskForMoreThanIsAllowed(GameTestHelper helper) {
+        for (int height : new int[]{Integer.MIN_VALUE, -1, 0, 10, 23, 48, 5000, Integer.MAX_VALUE}) {
+            int h = Shaping.height(height);
+            helper.assertTrue(h >= Shaping.LEAST_HEIGHT && h <= Shaping.MOST_HEIGHT, "height " + h);
+            for (int radius : new int[]{Integer.MIN_VALUE, 0, 12, 45, Integer.MAX_VALUE}) {
+                int r = Shaping.radius(radius, h);
+                helper.assertTrue(r >= Shaping.LEAST_RADIUS && r <= Shaping.MOST_RADIUS && Shaping.crater(r) < h, "radius " + r + " for a height of " + h);
+            }
+        }
+        helper.succeed();
+    }
 }

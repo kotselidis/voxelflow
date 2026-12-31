@@ -24,6 +24,8 @@ Crowds and conversation for voxel worlds, in Java, running on the GPU through [T
 
 **Volcano.** Ask for "a huge angry volcano behind the village", typed or spoken, and one rises out of the ground, throws up ash and glowing rocks, and pours lava. The language model only fills in what kind it is, how big, in what mood and where; the game builds it. The lava is simulated on the GPU: it runs down the gullies, fills the hollows of the real land, cools and turns to rock, while villagers run from it. `/undo` puts back every block that changed.
 
+**Hands.** Or make a volcano with your hands, in front of a camera. Point at the ground, pinch, and lift: an outline of light follows your fingers and shows the very mountain that you will get. Hold up a second hand and move it away to make it wider, let go to build it, and make a fist to let it erupt. Two neural networks find your fingers on the GPU, in Java through jitNN.
+
 **Escape.** Villagers who are outside run from a TornadoVM. As it moves, their flow field is solved again five times a second, so their ways bend around it and around where they expect it next. Nobody tells them where it is going: a recurrent network learns its ways while they watch, through [jitNN](https://github.com/beestream-ai/jitNN) on the GPU, and gets better with every TornadoVM. You can steer one yourself and try to catch them, while they learn your habits.
 
 - `core`: the flow-field solvers. No Minecraft dependency.
@@ -31,6 +33,7 @@ Crowds and conversation for voxel worlds, in Java, running on the GPU through [T
 - `forecast`: the network that learns where a TornadoVM goes. No Minecraft dependency.
 - `trust`: the networks that learn whom to believe. No Minecraft dependency.
 - `voice`: speaking and listening.
+- `hands`: finds the player's hands in the pictures of a camera, and says what they want. It does not depend on Minecraft.
 - `installer`: adds the mod to the Minecraft launcher.
 - `logo`: the logo, drawn by `draw.py`. No Minecraft dependency.
 - `mod`: a Fabric mod for Minecraft Java Edition 26.4.1.
@@ -70,6 +73,7 @@ Gradle picks Metal on macOS and OpenCL elsewhere. `-Pgpu=cuda`, `opencl` or `met
 ./gradlew :trust:evaluateTrust
 ./gradlew :voice:trySpeech -Pvoice=/path/to/voice/folder   # speaks a few lines to voice/build/speech
 ./gradlew :voice:tryHearing -Phearing=/path/to/parakeet.gguf   # listens for five seconds and prints what you said
+./gradlew :hands:tryHands               # opens the camera page and prints what your hands do
 ./gradlew :mod:runDemo -Pmodel=/path/to/model.gguf   # plays the storm scene in the game and logs frame times
 ./gradlew :mod:runDemo -Pscene=film -Pmodel=/path/to/model.gguf   # films the storm scene to mod/build/demo/film; needs ffmpeg
 ./gradlew :mod:runDemo -Pscene=story -Pmodel=/path/to/model.gguf -Pvoice=/path/to/voice/folder  # films 2,000 villagers, a rumour, false alarms, a real storm and a zombie attack
@@ -88,6 +92,7 @@ python3 film/edit.py --live                           # adds the voices to your 
 
 - Hold **V** and speak to the nearest villager within 6 blocks; your words appear while you talk. The key can be changed in the game's controls.
 - Hold **B** and say what to create, the same as `/create` below. This needs operator permissions
+- Press **H** to use your hands. A page opens in your browser: allow the camera there, leave the page open, and go back to the game. Building needs operator permissions and TornadoVM. The first time, two networks of 8 MB in all are downloaded to `~/.cache/voxelflow`. Sit about an arm's length from the camera. The outline turns red where a volcano cannot rise, and to change your mind, lower your hand to the ground before you let go. Such a volcano smokes until you make a fist, from an open hand. Press **H** again to turn the camera off
 - Press **K** to switch the cinematic look on or off. `look=cinematic` in `config/voxelflow.properties` starts with it on. Shadows and reflections only know what is in the picture, so they may change at its edges. *Hide Lightning Flashes* in the accessibility settings turns the flashes off.
 - Press **J** to switch between solving flow fields on the GPU and on the CPU. The fields are the same, only the time differs. This needs the permission to use `/voxelflow`
 - `graphics=tornadovm` in the same file has Java kernels on TornadoVM paint the TornadoVM, instead of a shader, and move the debris around it. Without TornadoVM the shader does it anyway, and there is no debris. In the demo scenes, `-Pgraphics=tornadovm` does the same.
@@ -209,6 +214,8 @@ Wishes for a volcano, on 26 phrases that were not used while writing the prompt:
 
 Moving lava by eight steps on a map of 256×256 blocks takes 1.3 ms on the GPU and 3.2 ms on the CPU, and on 512×512 blocks 2.2 and 12.7 ms, including transfers. A huge volcano that erupts next to the village, with 250 villagers and the cinematic look, ran at 120 frames per second or more, with a server tick of about 11 ms.
 
+Finding hands takes about 4 ms for a picture with one hand and 6 ms with two. With the camera on, a scene with 200 villagers and the cinematic look went from 171 to 158 frames per second, and no frame took longer than 16.7 ms.
+
 How often a villager judges a warning rightly, after its first four from players with a habit. 64 villagers, 12 warnings each, average of two runs that were not used for tuning.
 
 | The player | Simple rules | Learned |
@@ -265,4 +272,6 @@ Writing down what a player says took 0.1 to 0.3 seconds in the game. On 62 short
 - Requests are sometimes misunderstood, and what a villager says may not quite match what it does.
 - A volcano can only be undone until the world is closed. After that it stays, with all its lava turned to rock.
 - Lava does not notice blocks that are placed or removed after the eruption has begun, and stops 128 blocks from the crater.
+- Hands need light and a plain view of the fingers. A camera cannot tell well how far away they are, so where you look decides that.
+- The pictures of the camera go from the page in your browser to the game on the same computer and nowhere else, and none is kept. Other computers and other websites cannot reach the page's address.
 - Any player can call or alarm the village with `/talk`.

@@ -68,7 +68,7 @@ public final class Volcano {
     private final BlockPos centre;
     private final Site site;
     private final VolcanoShape shape;
-    private final Wish.Mood mood;
+    private Wish.Mood mood;
     private final long seed;
     private final ExecutorService executor;
     private final int half;
@@ -82,6 +82,7 @@ public final class Volcano {
 
     private Phase phase = Phase.GROWING;
     private long since;
+    private boolean hasErupted;
     private Eruption eruption = Eruption.NONE;
     private Hazard hazard;
 
@@ -219,25 +220,40 @@ public final class Volcano {
         }
         trim();
         hazard = null;
-        int width = shape.crater();
-        double rim = centre.getY() + shape.height();
-        long now = level.getGameTime();
         switch (mood) {
             case SLEEPING -> next(Phase.RESTING);
             case SMOKING -> {
-                eruption = new Eruption(centre.getX() + 0.5, rim, centre.getZ() + 0.5, now, Integer.MAX_VALUE, width, false);
-                eruption.send(level);
+                blow(Integer.MAX_VALUE, false);
                 next(Phase.RESTING);
             }
-            case ERUPTING -> {
-                eruption = new Eruption(centre.getX() + 0.5, rim, centre.getZ() + 0.5, now, ERUPTION_TICKS + 20 * 20, width, true);
-                eruption.send(level);
-                next(Phase.ERUPTING);
-                prepare();
-                sound(SoundEvents.GENERIC_EXPLODE.value(), 12, 0.5f);
-                sound(SoundEvents.LIGHTNING_BOLT_THUNDER, 12, 0.6f);
-            }
+            case ERUPTING -> burst();
         }
+    }
+
+    private void blow(int ticks, boolean violent) {
+        eruption = new Eruption(centre.getX() + 0.5, centre.getY() + shape.height(), centre.getZ() + 0.5, level.getGameTime(), ticks, shape.crater(), violent);
+        eruption.send(level);
+    }
+
+    private void burst() {
+        hasErupted = true;
+        blow(ERUPTION_TICKS + 20 * 20, true);
+        next(Phase.ERUPTING);
+        prepare();
+        sound(SoundEvents.GENERIC_EXPLODE.value(), 12, 0.5f);
+        sound(SoundEvents.LIGHTNING_BOLT_THUNDER, 12, 0.6f);
+    }
+
+    /** Lets it erupt, or do so as soon as it has grown. Returns false when it already has. */
+    boolean awaken() {
+        if (hasErupted || mood == Wish.Mood.ERUPTING || phase != Phase.GROWING && phase != Phase.RESTING) {
+            return false;
+        }
+        mood = Wish.Mood.ERUPTING;
+        if (phase == Phase.RESTING) {
+            burst();
+        }
+        return true;
     }
 
     /** Removes the plants from a column that is about to rise. */

@@ -26,6 +26,8 @@ final class Shapes {
     static final RenderType STORM = RenderType.create("voxelflow_storm", RenderSetup.builder(Shapes::storm).createRenderSetup());
     /** Ash from a volcano, drawn the same way. */
     static final RenderType PLUME = RenderType.create("voxelflow_plume", RenderSetup.builder(Shapes::plume).createRenderSetup());
+    /** Lines around what hands are shaping, and the hands. Its shader draws them in front of everything. */
+    static final RenderType OUTLINE = RenderType.create("voxelflow_outline", RenderSetup.builder(Shapes::outline).createRenderSetup());
     /** A picture that hides what is behind it, drawn by the game's own shader for text in the world. */
     static final RenderType PICTURE = RenderType.create("voxelflow_picture", RenderSetup.builder(Shapes::picture)
             .withTexture("Sampler0", WhirlwindPicture.TEXTURE).useLightmap().createRenderSetup());
@@ -63,6 +65,10 @@ final class Shapes {
 
     private static RenderPipeline plume(OitStage stage) {
         return shaded("plume", stage, BlendFunction.TRANSLUCENT, ordered -> { });
+    }
+
+    private static RenderPipeline outline(OitStage stage) {
+        return shaded("outline", stage, BlendFunction.TRANSLUCENT, ordered -> { });
     }
 
     /** Drawn by the mod's shader of that name. */

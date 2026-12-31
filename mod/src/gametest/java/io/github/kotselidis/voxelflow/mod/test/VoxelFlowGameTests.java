@@ -320,6 +320,10 @@ public class VoxelFlowGameTests {
                 reply.set(dialogue.talk(liar, villager, "A storm!"));
                 step.set(0);
             }
+            if (step.get() == 0 && !reply.get().isDone()) {
+                // It may forget its new home before it has heard the warning.
+                villager.getBrain().setMemory(MemoryModuleType.HOME, GlobalPos.of(helper.getLevel().dimension(), home));
+            }
             if (step.get() == 0 && atHome) {
                 helper.assertTrue(Trust.falseAlarms(villager, liar) == 0, "too early to tell");
                 step.set(1);

@@ -32,6 +32,7 @@ import org.slf4j.LoggerFactory;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 
 public final class VoxelFlowMod implements ModInitializer {
     static final Logger LOGGER = LoggerFactory.getLogger("voxelflow");
@@ -115,11 +116,16 @@ public final class VoxelFlowMod implements ModInitializer {
         FlowView.register();
         Whirlwind.register();
         Eruption.register();
+        Shaping.register();
         Flying.register();
         Show.register();
         ServerPlayNetworking.registerGlobalReceiver(Flying.Place.TYPE,
                 (place, context) -> escape.steer(context.player(), place.x(), place.z()));
         ServerPlayNetworking.registerGlobalReceiver(Flying.Leave.TYPE, (leave, context) -> leave(context.player()));
+        ServerPlayNetworking.registerGlobalReceiver(Shaping.Raise.TYPE, (raise, context) -> shape(context.player(),
+                player -> volcanoes.raise(player, raise), "The ground is shaking. Make a fist to let it erupt, or use /undo"));
+        ServerPlayNetworking.registerGlobalReceiver(Shaping.Erupt.TYPE, (erupt, context) -> shape(context.player(),
+                player -> volcanoes.erupt(player.level()), "Run!"));
         LOGGER.info("GPU flow fields {}", GpuRuntime.isAvailable() ? "available" : "unavailable, using the CPU");
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             crowds = new CrowdManager();
@@ -207,6 +213,13 @@ public final class VoxelFlowMod implements ModInitializer {
                                 .then(Commands.literal("hide").executes(c -> hide(c.getSource()))))
                         .then(Commands.literal("stop").executes(c -> stop(c.getSource()))));
         });
+    }
+
+    /** Does what a player's hands ask for, if the player may. The action returns what is wrong, or null. */
+    private static void shape(ServerPlayer player, Function<ServerPlayer, String> action, String success) {
+        boolean mayCreate = Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)).test(player.createCommandSourceStack());
+        String problem = mayCreate ? action.apply(player) : "You need operator permissions to create something";
+        player.sendOverlayMessage(Component.literal(problem == null ? success : problem));
     }
 
     private static int gather(CommandSourceStack source, int chunks) {

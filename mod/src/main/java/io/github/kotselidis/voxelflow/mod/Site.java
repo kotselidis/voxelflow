@@ -3,6 +3,7 @@ package io.github.kotselidis.voxelflow.mod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -67,28 +68,36 @@ final class Site {
     private void survey(int x, int z) throws Unsuitable {
         int wx = centre.getX() + x;
         int wz = centre.getZ() + z;
+        Shaping.Ground ground = ground(level, wx, wz);
+        if (ground.problem() != null) {
+            throw new Unsuitable(ground.problem());
+        }
+        top[index(x, z)] = level.getHeight(Heightmap.Types.WORLD_SURFACE, wx, wz) - 1;
+        natural[index(x, z)] = ground.y();
+    }
+
+    static Shaping.Ground ground(Level level, int wx, int wz) {
         LevelChunk chunk = level.getChunkSource().getChunkNow(wx >> 4, wz >> 4);
         if (chunk == null) {
-            throw new Unsuitable("the land around is not loaded yet");
+            return new Shaping.Ground(level.getMinY(), "the land around is not loaded yet");
         }
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(wx,
                 chunk.getHeight(Heightmap.Types.WORLD_SURFACE, wx & 15, wz & 15), wz);
-        top[index(x, z)] = p.getY();
         while (p.getY() > level.getMinY()) {
             BlockState state = chunk.getBlockState(p);
             if (!state.getFluidState().isEmpty()) {
-                throw new Unsuitable("there is water in the way");
+                return new Shaping.Ground(p.getY(), "there is water in the way");
             }
             if (isGround(state)) {
                 break;
             }
             if (!isPlant(state)) {
-                throw new Unsuitable(state.getBlock().getName().getString() + " is in the way at "
+                return new Shaping.Ground(p.getY(), state.getBlock().getName().getString() + " is in the way at "
                         + p.getX() + " " + p.getY() + " " + p.getZ());
             }
             p.move(0, -1, 0);
         }
-        natural[index(x, z)] = p.getY();
+        return new Shaping.Ground(p.getY(), null);
     }
 
     private static boolean isGround(BlockState s) {

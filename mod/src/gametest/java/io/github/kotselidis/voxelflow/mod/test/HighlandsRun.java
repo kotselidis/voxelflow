@@ -1,6 +1,10 @@
 package io.github.kotselidis.voxelflow.mod.test;
 
 import io.github.kotselidis.voxelflow.Steering;
+import io.github.kotselidis.voxelflow.hands.Gestures;
+import io.github.kotselidis.voxelflow.hands.Hand;
+import io.github.kotselidis.voxelflow.hands.HandWatch;
+import io.github.kotselidis.voxelflow.hands.Poses;
 import io.github.kotselidis.voxelflow.mod.Escape;
 import io.github.kotselidis.voxelflow.mod.Foresight;
 import io.github.kotselidis.voxelflow.mod.Mood;
@@ -8,6 +12,7 @@ import io.github.kotselidis.voxelflow.mod.Speech;
 import io.github.kotselidis.voxelflow.mod.Volcano;
 import io.github.kotselidis.voxelflow.mod.VoxelFlowMod;
 import io.github.kotselidis.voxelflow.mod.Whirlwind;
+import io.github.kotselidis.voxelflow.mod.client.HandControl;
 import io.github.kotselidis.voxelflow.mod.client.Looks;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -93,6 +98,12 @@ public class HighlandsRun extends FilmScene {
         }
         if (PARTS.contains("volcano")) {
             volcano();
+        }
+        if (PARTS.contains("hands")) {
+            hands();
+        }
+        if (PARTS.contains("camera")) {
+            camera();
         }
         if (PARTS.contains("speeds")) {
             speeds();
@@ -393,6 +404,115 @@ long now = server.overworld().getGameTime();
         sleep(5);
         LOGGER.info("Volcano: gone {}", this.<Boolean>onServer(server -> VoxelFlowMod.volcanoes().in(server.overworld()) == null));
         screenshot("volcano undone");
+        onServer(server -> {
+            guests.forEach(Villager::discard);
+            return null;
+        });
+    }
+
+    /** What a player does who pulls a volcano up behind the village: a small one, wider and wider, higher and higher. */
+    private void hands() {
+        command("time set " + System.getProperty("voxelflow.time", "11200"));
+        List<Villager> guests = onServer(server -> spawnCrowd(server.overworld(), 200));
+        View seat = view(8, 24, 34, 0, 12, -40);
+        cut(seat, seat, 1);
+        sleep(1);
+        Gestures gestures = new Gestures();
+        // Seconds, then where a hand is and what it does, then where the other one is, if there is one.
+        gesture(gestures, 2.5, 380, 170, 300, 171, Poses::pointing, 0, 0);
+        during("hands pointing", () -> gesture(gestures, 1.5, 300, 171, 300, 171, Poses::pointing, 0, 0));
+        gesture(gestures, 0.8, 300, 171, 300, 171, Poses::pinching, 0, 0);
+        gesture(gestures, 1.5, 300, 171, 300, 120, Poses::pinching, 0, 0);
+        during("hands lifting", () -> gesture(gestures, 1.5, 300, 120, 300, 120, Poses::pinching, 0, 0));
+        gesture(gestures, 1, 300, 120, 300, 112, Poses::pinching, 420, 420);
+        gesture(gestures, 1.5, 300, 112, 300, 105, Poses::pinching, 420, 500);
+        during("hands wider", () -> gesture(gestures, 1.5, 300, 105, 300, 105, Poses::pinching, 500, 500));
+        LOGGER.info("Hands: {} volcano before letting go", this.<String>onServer(server -> VoxelFlowMod.volcanoes().in(server.overworld()) == null ? "no" : "a"));
+        gesture(gestures, 1, 300, 105, 300, 105, Poses::open, 0, 0);
+        Volcano volcano = onServer(server -> VoxelFlowMod.volcanoes().in(server.overworld()));
+        if (volcano == null) {
+            LOGGER.error("Hands: none came up");
+            screenshot("hands nothing");
+            return;
+        }
+        screenshot("hands rising");
+        LOGGER.info("Hands: {} from the square", Vec3.atBottomCenterOf(volcano.centre()).subtract(centre));
+        gesture(gestures, 10, 300, 105, 330, 120, Poses::open, 0, 0);
+        during("hands smoking", () -> gesture(gestures, 1.5, 330, 120, 330, 120, Poses::open, 0, 0));
+        LOGGER.info("Hands: {} before the fist", volcano.phase());
+        gesture(gestures, 1, 330, 150, 330, 150, Poses::fist, 0, 0);
+        sleep(8);
+        LOGGER.info("Hands: {} after it, {} columns of lava", volcano.phase(), volcano.lavaColumns());
+        screenshot("hands erupting");
+        sleep(6);
+        screenshot("hands erupted");
+        command("undo");
+        sleep(6);
+        // A pull that is lost halfway leaves nothing behind.
+        gesture(gestures, 1, 300, 171, 300, 171, Poses::pointing, 0, 0);
+        gesture(gestures, 1.5, 300, 171, 300, 100, Poses::pinching, 0, 0);
+        sleep(2);
+        // And one in the village is refused.
+        gesture(gestures, 1, 320, 260, 320, 260, Poses::pointing, 0, 0);
+        gesture(gestures, 1.5, 320, 260, 320, 160, Poses::pinching, 0, 0);
+        during("hands refused", () -> gesture(gestures, 1.5, 320, 160, 320, 160, Poses::pinching, 0, 0));
+        gesture(gestures, 0.5, 320, 160, 320, 160, Poses::open, 0, 0);
+        sleep(1);
+        LOGGER.info("Hands: {} volcano after a lost and a refused one", this.<String>onServer(server -> VoxelFlowMod.volcanoes().in(server.overworld()) == null ? "no" : "a"));
+        onServer(server -> {
+            guests.forEach(Villager::discard);
+            return null;
+        });
+    }
+
+    /** Takes a picture while something goes on, as hands that stop moving are taken for gone. */
+    private void during(String picture, Runnable action) {
+        Thread camera = Thread.ofPlatform().start(() -> screenshot(picture));
+        action.run();
+        try {
+            camera.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private interface Pose {
+        Hand at(double x, double y, double size);
+    }
+
+    private void gesture(Gestures gestures, double seconds, double fromX, double fromY, double toX, double toY, Pose pose, double otherFrom, double otherTo) {
+        int steps = (int) (seconds * 30);
+        for (int i = 1; i <= steps; i++) {
+            double t = i / (double) steps;
+            t = t * t * (3 - 2 * t);
+            List<Hand> hands = new ArrayList<>();
+            hands.add(pose.at(fromX + (toX - fromX) * t, fromY + (toY - fromY) * t, 62));
+            if (otherFrom > 0) {
+                hands.add(Poses.open(otherFrom + (otherTo - otherFrom) * t, 130, 62));
+            }
+            HandControl.saw(new HandWatch.View(hands, 640, 360, gestures.step(hands, 640, 360, 1 / 30.0), System.nanoTime()));
+            sleep(1 / 30.0);
+        }
+    }
+
+    /** Waits for a real page with a camera, and measures what looking at its pictures costs. */
+    private void camera() {
+        List<Villager> guests = onServer(server -> spawnCrowd(server.overworld(), 200));
+        View seat = view(8, 24, 34, 0, 12, -40);
+        cut(seat, seat, 1);
+        sleep(3);
+        measure("Hands off", 6);
+        mc.execute(() -> LOGGER.info("Hands: open {}", HandControl.start()));
+        for (int i = 0; i < 60 && HandControl.millis() == 0; i++) {
+            sleep(0.5);
+        }
+        sleep(4);
+        screenshot("camera");
+        for (int i = 0; i < 2; i++) {
+            LOGGER.info("Hands: {} ms for a picture", Math.round(HandControl.millis() * 10) / 10.0);
+            measure("Hands on", 6);
+        }
+        mc.execute(HandControl::stop);
         onServer(server -> {
             guests.forEach(Villager::discard);
             return null;
